@@ -1,0 +1,120 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="FreeTape.MainWindow" Title="FreeTape" Width="548" MinWidth="490" CanResize="False"
+        WindowStartupLocation="CenterScreen" SizeToContent="Height" Icon="avares://FreeTape/Assets/FreeTape.ico">
+    <Grid RowDefinitions="Auto,Auto,Auto">
+        <Border Grid.Row="0" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1" Padding="22,13">
+            <Grid ColumnDefinitions="Auto,*,Auto" VerticalAlignment="Center">
+                <Grid Width="22" Height="22" VerticalAlignment="Center">
+                    <Border BorderBrush="{DynamicResource AccentBrush}" BorderThickness="2,2,0,0" CornerRadius="3,0,0,0" Width="7" Height="7" HorizontalAlignment="Left" VerticalAlignment="Top" />
+                    <Border BorderBrush="{DynamicResource AccentBrush}" BorderThickness="0,2,2,0" CornerRadius="0,3,0,0" Width="7" Height="7" HorizontalAlignment="Right" VerticalAlignment="Top" />
+                    <Border BorderBrush="{DynamicResource AccentBrush}" BorderThickness="2,0,0,2" CornerRadius="0,0,0,3" Width="7" Height="7" HorizontalAlignment="Left" VerticalAlignment="Bottom" />
+                    <Border BorderBrush="{DynamicResource AccentBrush}" BorderThickness="0,0,2,2" CornerRadius="0,0,3,0" Width="7" Height="7" HorizontalAlignment="Right" VerticalAlignment="Bottom" />
+                    <Ellipse Fill="{DynamicResource AccentBrush}" Width="6" Height="6" />
+                </Grid>
+                <TextBlock Grid.Column="1" Text="FreeTape" FontSize="21" FontWeight="SemiBold" Margin="11,0,0,0" VerticalAlignment="Center" />
+                <Button Grid.Column="2" Classes="link" Content="设置" Click="OpenSettings" />
+            </Grid>
+        </Border>
+        <StackPanel Grid.Row="1" Margin="22,17,22,0" Spacing="13">
+            <StackPanel x:Name="CaptureOptions" Spacing="14">
+                <StackPanel Spacing="8">
+                    <TextBlock Classes="section" Text="录制画面" />
+                    <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}"
+                            BorderThickness="1" CornerRadius="9" Padding="3">
+                        <Grid ColumnDefinitions="*,*,*" ColumnSpacing="3">
+                            <ToggleButton x:Name="DisplayMode" Classes="capture-mode" Content="屏幕" Click="SelectDisplayMode" HorizontalAlignment="Stretch" />
+                            <ToggleButton x:Name="WindowMode" Grid.Column="1" Classes="capture-mode" Content="窗口" Click="SelectWindowMode" HorizontalAlignment="Stretch" />
+                            <ToggleButton x:Name="RegionMode" Grid.Column="2" Classes="capture-mode" Content="区域" Click="SelectRegionMode" HorizontalAlignment="Stretch" />
+                        </Grid>
+                    </Border>
+                    <ComboBox x:Name="Displays" PlaceholderText="选择显示器" HorizontalAlignment="Stretch" SelectionChanged="DisplayChanged" />
+                    <ComboBox x:Name="Windows" PlaceholderText="选择窗口" HorizontalAlignment="Stretch"
+                              SelectionChanged="WindowChanged" DropDownOpened="RefreshWindows" />
+                    <Border x:Name="RegionPanel" Padding="11" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="9">
+                        <Grid ColumnDefinitions="90,*,Auto" ColumnSpacing="13">
+                            <Border Width="90" Height="50" Background="{DynamicResource SelectedBrush}" CornerRadius="5">
+                                <Grid Margin="15,10" IsHitTestVisible="False">
+                                    <Border BorderBrush="{DynamicResource AccentBrush}" BorderThickness="2,2,0,0" Width="9" Height="9" HorizontalAlignment="Left" VerticalAlignment="Top" />
+                                    <Border BorderBrush="{DynamicResource AccentBrush}" BorderThickness="0,2,2,0" Width="9" Height="9" HorizontalAlignment="Right" VerticalAlignment="Top" />
+                                    <Border BorderBrush="{DynamicResource AccentBrush}" BorderThickness="2,0,0,2" Width="9" Height="9" HorizontalAlignment="Left" VerticalAlignment="Bottom" />
+                                    <Border BorderBrush="{DynamicResource AccentBrush}" BorderThickness="0,0,2,2" Width="9" Height="9" HorizontalAlignment="Right" VerticalAlignment="Bottom" />
+                                </Grid>
+                            </Border>
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                                <TextBlock x:Name="RegionCaption" Classes="secondary" Text="录制区域" />
+                                <TextBlock x:Name="RegionSize" FontSize="17" FontWeight="SemiBold" />
+                            </StackPanel>
+                            <Button x:Name="RegionButton" Grid.Column="2" Classes="link" Content="框选区域" VerticalAlignment="Center" Click="SelectRegion" />
+                        </Grid>
+                    </Border>
+                </StackPanel>
+                <StackPanel Spacing="8">
+                    <TextBlock Classes="section" Text="录制声音" />
+                    <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="0,8,0,0">
+                        <Grid ColumnDefinitions="*,74,111" ColumnSpacing="11">
+                            <StackPanel Spacing="4">
+                                <TextBlock Classes="section" Text="系统声音" />
+                                <ComboBox x:Name="PlaybackDevices" PlaceholderText="选择播放设备" HorizontalAlignment="Stretch"
+                                          SelectionChanged="PlaybackChanged" DropDownOpened="RefreshPlaybackDevices" />
+                                <ComboBox x:Name="Applications" PlaceholderText="选择应用" HorizontalAlignment="Stretch"
+                                          SelectionChanged="ApplicationChanged" DropDownOpened="RefreshApplications" />
+                            </StackPanel>
+                            <ProgressBar x:Name="SystemMeter" Grid.Column="1" Classes="meter" AutomationProperties.Name="系统声音电平" VerticalAlignment="Center" />
+                            <ComboBox x:Name="AudioModes" Grid.Column="2" HorizontalAlignment="Stretch" VerticalAlignment="Center" SelectionChanged="AudioModeChanged">
+                                <ComboBoxItem Content="关闭" />
+                                <ComboBoxItem Content="全部声音" />
+                                <ComboBoxItem Content="指定应用" />
+                            </ComboBox>
+                        </Grid>
+                    </Border>
+                    <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="0,8,0,0">
+                        <Grid ColumnDefinitions="*,74,111" ColumnSpacing="11">
+                            <StackPanel Spacing="4">
+                                <TextBlock Classes="section" Text="麦克风" />
+                                <ComboBox x:Name="MicrophoneDevices" PlaceholderText="选择麦克风" HorizontalAlignment="Stretch"
+                                          SelectionChanged="MicrophoneChanged" DropDownOpened="RefreshMicrophoneDevices" />
+                            </StackPanel>
+                            <ProgressBar x:Name="MicMeter" Grid.Column="1" Classes="meter" AutomationProperties.Name="麦克风电平" VerticalAlignment="Center" />
+                            <ToggleSwitch x:Name="MicrophoneToggle" Grid.Column="2" AutomationProperties.Name="麦克风"
+                                          OnContent="开启" OffContent="关闭" HorizontalAlignment="Right" VerticalAlignment="Center" IsCheckedChanged="MicrophoneToggleChanged" />
+                        </Grid>
+                    </Border>
+                </StackPanel>
+                <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="0,8,0,9">
+                    <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
+                        <TextBlock Classes="section" Text="保存到" VerticalAlignment="Center" />
+                        <TextBlock x:Name="SavePath" Grid.Column="1" Classes="secondary" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                        <Button Grid.Column="2" Classes="link" Content="更改" Click="ChangeSaveDirectory" />
+                        <Button Grid.Column="3" Classes="link" Content="打开" Click="OpenSaveDirectory" />
+                    </Grid>
+                </Border>
+            </StackPanel>
+            <StackPanel x:Name="LiveStatus" IsVisible="False" Margin="0,3,0,17" Spacing="7">
+                <StackPanel Orientation="Horizontal" Spacing="7">
+                    <Ellipse Fill="{DynamicResource RecordBrush}" Width="8" Height="8" VerticalAlignment="Center" />
+                    <TextBlock x:Name="RecordingLabel" Classes="section" />
+                </StackPanel>
+                <TextBlock x:Name="ElapsedLabel" FontSize="32" FontWeight="SemiBold" />
+            </StackPanel>
+            <Border x:Name="NoticePanel" IsVisible="False" Background="{DynamicResource SurfaceBrush}" CornerRadius="7" Padding="10,7" Margin="0,0,0,12">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                    <TextBlock x:Name="Notice" TextWrapping="Wrap" VerticalAlignment="Center" />
+                    <Button x:Name="NoticeAction" Grid.Column="1" Classes="link" Click="OpenNoticeTarget" />
+                </Grid>
+            </Border>
+        </StackPanel>
+        <Border Grid.Row="2" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0"
+                Background="{DynamicResource SurfaceBrush}" Padding="22,11">
+            <Grid>
+                <Grid x:Name="IdleActions" ColumnDefinitions="*,*" ColumnSpacing="9">
+                    <Button x:Name="TrialButton" Classes="quiet" HorizontalAlignment="Stretch" Content="▷  试录 5 秒" Click="StartTrial" />
+                    <Button x:Name="RecordButton" Grid.Column="1" Classes="primary" HorizontalAlignment="Stretch" Content="●  开始录制" Click="StartRecording" />
+                </Grid>
+                <Grid x:Name="LiveActions" IsVisible="False" ColumnDefinitions="*,*" ColumnSpacing="9">
+                    <Button x:Name="PauseButton" Classes="quiet" HorizontalAlignment="Stretch" Content="暂停" Click="PauseOrResume" />
+                    <Button x:Name="StopButton" Grid.Column="1" Classes="primary" HorizontalAlignment="Stretch" Content="停止录制" Click="StopRecording" />
+                </Grid>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

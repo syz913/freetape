@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <EnableWindowsCapture Condition="'$(EnableWindowsCapture)' == ''">$([MSBuild]::IsOSPlatform('Windows'))</EnableWindowsCapture>
+    <PlatformTarget Condition="'$(EnableWindowsCapture)' == 'true'">x64</PlatformTarget>
+    <ApplicationManifest Condition="'$(EnableWindowsCapture)' == 'true'">app.manifest</ApplicationManifest>
+    <DefineConstants Condition="'$(EnableWindowsCapture)' == 'true'">$(DefineConstants);WINDOWS_CAPTURE</DefineConstants>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyTitle>FreeTape</AssemblyTitle>
+    <Description>A simple, open-source screen recorder for Windows.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.1" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.1" />
+    <ProjectReference Include="../FreeTape.Core/FreeTape.Core.csproj" />
+    <ProjectReference Condition="'$(EnableWindowsCapture)' == 'true'" Include="../FreeTape.Windows/FreeTape.Windows.csproj" />
+    <AvaloniaResource Include="Assets/**" />
+  </ItemGroup>
+</Project>
