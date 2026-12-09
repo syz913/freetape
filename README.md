@@ -35,9 +35,11 @@ On Windows 11, install the [.NET 10 SDK](https://dotnet.microsoft.com/download/d
 dotnet run --project src/FreeTape/FreeTape.csproj
 ```
 
-1. Pick a display, window, or region.
+1. Click **Record** or **Test 5 seconds** to review the settings for this capture. Pick a display, window, or region. After drawing a region, use the buttons beside it to record or test immediately.
 2. Pick all playback audio, one app, or no playback audio. Enable the mic if needed. Browser audio is captured at the application level, so other tabs in that browser may be included.
-3. Start recording. Your MP4 appears in the selected folder, which defaults to `Videos\FreeTape`.
+3. The bottom bar stays visible with the timer and recording controls. Your MP4 appears in the selected folder, which defaults to `Videos\FreeTape`. Test clips are automatically saved in its `试录` subfolder; the result shows the path and lets you open the clip or folder.
+
+Resize the main window to fit your screen, scroll the settings while the bottom bar stays in place, or press `F11` to toggle full screen.
 
 | Action | Global shortcut |
 | --- | --- |

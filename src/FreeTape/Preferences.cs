@@ -8,7 +8,10 @@ internal enum Appearance { System, Light, Dark }
 internal sealed class Preferences
 {
     private static readonly string FilePath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FreeTape", "settings.json");
+        Environment.GetEnvironmentVariable("FREETAPE_SETTINGS_DIR") is { } directory && Path.IsPathFullyQualified(directory)
+            ? directory
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FreeTape"),
+        "settings.json");
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         WriteIndented = true,

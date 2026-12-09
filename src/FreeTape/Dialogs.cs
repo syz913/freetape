@@ -50,28 +50,25 @@ internal enum TrialAction { Close, Retry, Record }
 
 internal sealed class TrialWindow : Window
 {
-    private readonly string file;
-    private readonly string destination;
     private readonly TextBlock report = new() { TextWrapping = TextWrapping.Wrap };
-    private readonly Button keep = new() { Content = "保留片段", Classes = { "link" } };
 
-    public TrialWindow(string file, string destination, string? warning)
+    public TrialWindow(string file, string? warning)
     {
-        this.file = file;
-        this.destination = destination;
         Title = "FreeTape 试录";
         Width = 444;
         SizeToContent = SizeToContent.Height;
         CanResize = false;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         var play = new Button { Content = "▷  播放试录", Classes = { "quiet" }, HorizontalAlignment = HorizontalAlignment.Stretch };
-        var retry = new Button { Content = "重新试录", Classes = { "quiet" }, HorizontalAlignment = HorizontalAlignment.Stretch };
-        var record = new Button { Content = "开始录制", Classes = { "primary" }, HorizontalAlignment = HorizontalAlignment.Stretch };
+        var folder = new Button { Content = "打开文件夹", Classes = { "quiet" }, HorizontalAlignment = HorizontalAlignment.Stretch };
+        var retry = new Button { Content = "重新试录…", Classes = { "quiet" }, HorizontalAlignment = HorizontalAlignment.Stretch };
+        var record = new Button { Content = "设置正式录制…", Classes = { "primary" }, HorizontalAlignment = HorizontalAlignment.Stretch };
+        Grid.SetColumn(folder, 1);
         Grid.SetColumn(record, 1);
-        play.Click += (_, _) => Play();
+        play.Click += (_, _) => Open(file);
+        folder.Click += (_, _) => Open(Path.GetDirectoryName(file)!);
         retry.Click += (_, _) => Close(TrialAction.Retry);
         record.Click += (_, _) => Close(TrialAction.Record);
-        keep.Click += (_, _) => KeepClip();
         report.Text = warning;
         report.IsVisible = warning is not null;
         Content = new StackPanel
@@ -80,41 +77,24 @@ internal sealed class TrialWindow : Window
             Spacing = 11,
             Children =
             {
-                new TextBlock { Text = "试录完成", FontSize = 22, FontWeight = FontWeight.SemiBold },
-                new TextBlock { Text = "在系统播放器中检查画面和声音。", Classes = { "secondary" }, TextWrapping = TextWrapping.Wrap },
-                play,
+                new TextBlock { Text = "试录已保存", FontSize = 22, FontWeight = FontWeight.SemiBold },
+                new SelectableTextBlock { Text = file, Classes = { "secondary" }, TextWrapping = TextWrapping.Wrap },
+                new Grid { ColumnDefinitions = new ColumnDefinitions("*,*"), ColumnSpacing = 8, Children = { play, folder } },
                 report,
-                new Grid { ColumnDefinitions = new ColumnDefinitions("*,*"), ColumnSpacing = 8, Children = { retry, record } },
-                keep
+                new Grid { ColumnDefinitions = new ColumnDefinitions("*,*"), ColumnSpacing = 8, Children = { retry, record } }
             }
         };
-        Opened += (_, _) => Play();
         KeyDown += (_, args) => { if (args.Key == Key.Escape) Close(TrialAction.Close); };
     }
 
-    private void Play()
+    private void Open(string path)
     {
-        try { Process.Start(new ProcessStartInfo(file) { UseShellExecute = true }); }
-        catch (Exception error) { ShowReport($"无法打开系统播放器。{error.Message}"); }
-    }
-
-    private void KeepClip()
-    {
-        try
+        try { Process.Start(new ProcessStartInfo(path) { UseShellExecute = true }); }
+        catch (Exception error)
         {
-            Directory.CreateDirectory(destination);
-            var path = Path.Combine(destination, $"FreeTape-试录-{DateTime.Now:yyyy-MM-dd-HH-mm-ss-fff}.mp4");
-            File.Copy(file, path);
-            keep.IsEnabled = false;
-            ShowReport($"已保存到 {path}");
+            report.Text = $"无法打开文件或文件夹。{error.Message}";
+            report.IsVisible = true;
         }
-        catch (Exception error) { ShowReport($"片段未保存。{error.Message}"); }
-    }
-
-    private void ShowReport(string message)
-    {
-        report.Text = message;
-        report.IsVisible = true;
     }
 }
 

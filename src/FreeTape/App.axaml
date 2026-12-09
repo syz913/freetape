@@ -103,7 +103,7 @@
             <Setter Property="MinWidth" Value="0" />
             <Setter Property="ClipToBounds" Value="True" />
             <Setter Property="Foreground" Value="{DynamicResource MeterBrush}" />
-            <Setter Property="Background" Value="{DynamicResource SelectedBrush}" />
+            <Setter Property="Background" Value="{DynamicResource LineBrush}" />
             <Setter Property="CornerRadius" Value="3.5" />
         </Style>
     </Application.Styles>

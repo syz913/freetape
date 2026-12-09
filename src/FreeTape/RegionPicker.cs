@@ -6,6 +6,10 @@ using Avalonia.Media;
 
 namespace FreeTape;
 
+internal enum RegionAction { Confirm, Trial, Record }
+
+internal sealed record RegionSelection(CaptureRegion Region, RegionAction Action);
+
 internal sealed class RegionPicker : Window
 {
     [Flags]
@@ -18,7 +22,8 @@ internal sealed class RegionPicker : Window
     private readonly Border outline = new() { BorderBrush = Brushes.DeepSkyBlue, BorderThickness = new Thickness(2), IsHitTestVisible = false };
     private readonly TextBlock dimensions = new() { Foreground = Brushes.White };
     private readonly Border sizeTag;
-    private readonly Button confirm = new() { Content = "确认区域" };
+    private readonly Border actionBar;
+    private readonly TextBlock guidance = new() { Text = "拖拽框选录制区域", Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center };
     private Rect region;
     private Rect firstRegion;
     private Point anchor;
@@ -60,11 +65,26 @@ internal sealed class RegionPicker : Window
         if (previous is not null && display.Contains(previous))
             region = new Rect(previous.X / scale, previous.Y / scale, previous.Width / scale, previous.Height / scale);
 
-        var cancel = new Button { Content = "取消" };
-        cancel.Classes.Add("quiet");
-        confirm.Classes.Add("primary");
-        cancel.Click += (_, _) => Close(null);
-        confirm.Click += (_, _) => Accept();
+        var cancel = PickerButton("取消", () => Close(null));
+        actionBar = new Border
+        {
+            Background = new SolidColorBrush(Color.Parse("#182634")),
+            CornerRadius = new CornerRadius(9),
+            Padding = new Thickness(8),
+            Child = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Spacing = 7,
+                Children =
+                {
+                    PickerButton("仅确认", () => Accept(RegionAction.Confirm)),
+                    PickerButton("试录 5 秒", () => Accept(RegionAction.Trial)),
+                    PickerButton("开始录制", () => Accept(RegionAction.Record), primary: true)
+                }
+            },
+            IsVisible = false
+        };
+        canvas.Children.Add(actionBar);
         var toolbar = new Border
         {
             Background = new SolidColorBrush(Color.Parse("#182634")),
@@ -79,9 +99,8 @@ internal sealed class RegionPicker : Window
                 Spacing = 10,
                 Children =
                 {
-                    new TextBlock { Text = "拖拽选择区域", Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center },
-                    cancel,
-                    confirm
+                    guidance,
+                    cancel
                 }
             }
         };
@@ -89,12 +108,16 @@ internal sealed class RegionPicker : Window
         canvas.PointerPressed += StartDrag;
         canvas.PointerMoved += ContinueDrag;
         canvas.PointerReleased += EndDrag;
-        canvas.PointerCaptureLost += (_, _) => dragging = false;
+        canvas.PointerCaptureLost += (_, _) => { dragging = false; Draw(); };
         canvas.SizeChanged += (_, _) => Draw();
         KeyDown += (_, args) =>
         {
             if (args.Key == Key.Escape) Close(null);
-            if (args.Key == Key.Enter) Accept();
+            if (args.Key == Key.Enter && args.Source is not Button)
+            {
+                args.Handled = true;
+                Accept(RegionAction.Confirm);
+            }
         };
         Opened += (_, _) => { Position = new PixelPoint(display.X, display.Y); Draw(); };
     }
@@ -153,6 +176,7 @@ internal sealed class RegionPicker : Window
         ContinueDrag(sender, args);
         dragging = false;
         args.Pointer.Capture(null);
+        Draw();
     }
 
     private Point Clamp(Point point) => new(Math.Clamp(point.X, 0, canvas.Bounds.Width), Math.Clamp(point.Y, 0, canvas.Bounds.Height));
@@ -175,7 +199,21 @@ internal sealed class RegionPicker : Window
         dimensions.Text = $"{pixels.Width} × {pixels.Height}";
         Canvas.SetLeft(sizeTag, Math.Clamp(region.X, 0, Math.Max(0, width - 112)));
         Canvas.SetTop(sizeTag, region.Y > 30 ? region.Y - 29 : Math.Min(region.Bottom + 5, Math.Max(0, height - 26)));
-        confirm.IsEnabled = display.Contains(pixels);
+        bool showActions = !dragging && display.Contains(pixels);
+        actionBar.IsVisible = showActions;
+        guidance.Text = showActions ? "可以移动选区或拖动边缘" : "拖拽框选录制区域";
+        if (showActions)
+        {
+            const double gap = 9;
+            actionBar.Measure(new Size(width, height));
+            var bar = actionBar.DesiredSize;
+            double x = Math.Clamp(region.Right - bar.Width, 0, Math.Max(0, width - bar.Width));
+            double y = region.Bottom + gap;
+            if (y + bar.Height > height) y = region.Y - bar.Height - gap;
+            if (y < 0) y = Math.Max(0, height - bar.Height - gap);
+            Canvas.SetLeft(actionBar, x);
+            Canvas.SetTop(actionBar, y);
+        }
     }
 
     private static void SetBox(Control control, double left, double top, double width, double height)
@@ -195,9 +233,16 @@ internal sealed class RegionPicker : Window
         return new CaptureRegion(x, y, width, height);
     }
 
-    private void Accept()
+    private static Button PickerButton(string label, Action click, bool primary = false)
+    {
+        var button = new Button { Content = label, Classes = { primary ? "primary" : "quiet" } };
+        button.Click += (_, _) => click();
+        return button;
+    }
+
+    private void Accept(RegionAction action)
     {
         var pixels = ToPixels();
-        if (display.Contains(pixels)) Close(pixels);
+        if (!dragging && display.Contains(pixels)) Close(new RegionSelection(pixels, action));
     }
 }
