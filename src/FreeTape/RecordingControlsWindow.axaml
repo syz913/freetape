@@ -1,0 +1,42 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="using:FreeTape"
+        x:Class="FreeTape.RecordingControlsWindow" Title="{local:UiText 'FreeTape · Recording controls'}"
+        SizeToContent="WidthAndHeight" CanResize="False" WindowDecorations="None"
+        ShowInTaskbar="False" ShowActivated="False" Topmost="True"
+        Background="Transparent" TransparencyLevelHint="Transparent">
+    <Border x:Name="Frame" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}"
+            BorderThickness="1" CornerRadius="12" Padding="7">
+        <Grid RowDefinitions="Auto,Auto,Auto">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+                <Border Background="Transparent" Padding="7,0,6,0" Cursor="SizeAll"
+                        ToolTip.Tip="{local:UiText 'Drag to move the recording bar'}" PointerPressed="DragControls">
+                    <StackPanel Orientation="Horizontal" Spacing="9" VerticalAlignment="Center" IsHitTestVisible="False">
+                        <Grid Width="12" Height="16">
+                            <Path Data="M 2,5 H 10 M 2,8 H 10 M 2,11 H 10" Stroke="{DynamicResource MutedBrush}" StrokeThickness="1.5" StrokeLineCap="Round" />
+                        </Grid>
+                        <Grid Width="12" Height="12" VerticalAlignment="Center">
+                            <Ellipse x:Name="RecordingDot" Fill="{DynamicResource RecordBrush}" Width="8" Height="8" />
+                            <Path x:Name="PausedMark" IsVisible="False" Data="M 4,2 V 10 M 8,2 V 10"
+                                  Stroke="{DynamicResource PausedBrush}" StrokeThickness="2.5" StrokeLineCap="Round" />
+                        </Grid>
+                        <TextBlock x:Name="RecordingLabel" FontWeight="SemiBold" MinWidth="56" VerticalAlignment="Center" />
+                        <TextBlock x:Name="ElapsedLabel" FontFamily="Consolas, Menlo, monospace" MinWidth="65" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Border>
+                <Button x:Name="PauseButton" Classes="quiet" MinWidth="92" Click="PauseOrResume">
+                    <StackPanel Orientation="Horizontal" Spacing="6" IsHitTestVisible="False">
+                        <Grid Width="12" Height="12" VerticalAlignment="Center">
+                            <Path x:Name="PauseActionIcon" Data="M 2,1 H 5 V 11 H 2 Z M 7,1 H 10 V 11 H 7 Z"
+                                  Fill="{DynamicResource AccentBrush}" />
+                            <Path x:Name="ResumeActionIcon" IsVisible="False" Data="M 2,1 L 11,6 L 2,11 Z" Fill="{DynamicResource AccentBrush}" />
+                        </Grid>
+                        <TextBlock x:Name="PauseActionText" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <Button x:Name="StopButton" Classes="stop-capture" MinWidth="82" Click="StopRecording" />
+            </StackPanel>
+            <TextBlock x:Name="RegionHint" Grid.Row="1" IsVisible="False" Classes="secondary" Margin="8,7,8,1"
+                       Text="{local:UiText 'The blue outline marks the recording area'}" />
+            <TextBlock x:Name="AudioNotice" Grid.Row="2" IsVisible="False" Classes="secondary" TextTrimming="CharacterEllipsis" Margin="8,7,8,1" />
+        </Grid>
+    </Border>
+</Window>

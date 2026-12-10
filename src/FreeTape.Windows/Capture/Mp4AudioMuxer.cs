@@ -116,7 +116,7 @@ internal static class Mp4AudioMuxer
                 reader.ReadSample(stream, 0, out _, out var flags, out ulong timestamp, out sample);
                 Timestamp = unchecked((long)timestamp);
                 if ((flags & MF_SOURCE_READER_FLAG.MF_SOURCE_READERF_ERROR) != 0)
-                    throw new IOException("无法读取录制媒体。");
+                    throw new IOException(L.Text("Could not read the recorded media."));
                 if ((flags & MF_SOURCE_READER_FLAG.MF_SOURCE_READERF_ENDOFSTREAM) != 0) return;
             }
         }

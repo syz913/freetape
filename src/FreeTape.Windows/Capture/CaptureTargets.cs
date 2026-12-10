@@ -18,7 +18,7 @@ internal static class CaptureTargets
             int width = bounds.Right - bounds.Left;
             int height = bounds.Bottom - bounds.Top;
             bool primary = (info.Flags & 1) != 0;
-            var label = $"显示器 {displays.Count + 1}  ·  {width} × {height}{(primary ? "（主屏幕）" : "")}";
+            var label = L.Format("Display {0}  ·  {1} × {2}{3}", displays.Count + 1, width, height, primary ? L.Text(" (primary)") : "");
             displays.Add(new DisplayTarget(info.DeviceName, label, bounds.Left, bounds.Top, width, height, primary));
             return true;
         }, 0);

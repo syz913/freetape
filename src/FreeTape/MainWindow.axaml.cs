@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Platform;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 
@@ -20,16 +21,26 @@ public partial class MainWindow : Window
     private Task pendingAudio = Task.CompletedTask;
     private IRecordingSession? session;
     private IRecordingShortcuts? shortcuts;
+    private IWindowSelectionOutline? windowOutline;
+    private CapturePreview? livePreview;
+    private sealed record CapturePreview(CaptureMode Mode, DisplayTarget? Display, WindowTarget? Window, CaptureRegion? Region);
+    private bool settingsOpen;
     private TrayIcon? tray;
+    private static readonly Lazy<WindowIcon> RecordingTrayIcon = new(() => LoadTrayIcon("TrayRecording.ico"));
+    private static readonly Lazy<WindowIcon> PausedTrayIcon = new(() => LoadTrayIcon("TrayPaused.ico"));
     private NativeMenuItem? trayStatus;
     private NativeMenuItem? trayPause;
     private NativeMenuItem? trayStop;
-    private Window? audioWarning;
+    private readonly RecordingSetupWindow setup;
+    private RecordingControlsWindow? controls;
+    private RegionPicker? regionPicker;
+    private Screen? setupScreen;
     private string? audioProblem;
     private string? interruptionMessage;
     private string? noticeTarget;
     private bool initialized;
     private bool updating = true;
+    private bool updatingModes;
     private bool recordingTrial;
     private bool preparing;
     private bool trialDialogOpen;
@@ -46,6 +57,8 @@ public partial class MainWindow : Window
         this.preferences = preferences;
         this.backend = backend;
         InitializeComponent();
+        setup = new RecordingSetupWindow();
+        ConnectSetup();
         KeyDown += (_, args) =>
         {
             if (args.Key == Key.F11 || args.Key == Key.Escape && WindowState == WindowState.FullScreen)
@@ -60,6 +73,29 @@ public partial class MainWindow : Window
         timer.Tick += OnTick;
     }
 
+    private void ConnectSetup()
+    {
+        setup.CancelRequested += LeaveSetup;
+        setup.ConfirmButton.Click += ConfirmRecording;
+        setup.DisplayMode.IsCheckedChanged += (_, _) => ChangeMode(CaptureMode.Display, setup.DisplayMode.IsChecked == true);
+        setup.WindowMode.IsCheckedChanged += (_, _) => ChangeMode(CaptureMode.Window, setup.WindowMode.IsChecked == true);
+        setup.RegionMode.IsCheckedChanged += (_, _) => ChangeMode(CaptureMode.Region, setup.RegionMode.IsChecked == true);
+        setup.Displays.SelectionChanged += DisplayChanged;
+        setup.Windows.SelectionChanged += WindowChanged;
+        setup.Windows.DropDownOpened += RefreshWindows;
+        setup.RegionButton.Click += async (_, _) => await PickRegionAsync();
+        setup.AudioModes.SelectionChanged += AudioModeChanged;
+        setup.PlaybackDevices.SelectionChanged += PlaybackChanged;
+        setup.PlaybackDevices.DropDownOpened += RefreshPlaybackDevices;
+        setup.Applications.SelectionChanged += ApplicationChanged;
+        setup.Applications.DropDownOpened += RefreshApplications;
+        setup.MicrophoneDevices.SelectionChanged += MicrophoneChanged;
+        setup.MicrophoneDevices.DropDownOpened += RefreshMicrophoneDevices;
+        setup.MicrophoneToggle.IsCheckedChanged += MicrophoneToggleChanged;
+        setup.ChangeFolderButton.Click += ChangeSaveDirectory;
+        setup.OpenFolderButton.Click += OpenSaveDirectory;
+    }
+
     private void OnOpened(object? sender, EventArgs args)
     {
         if (initialized) return;
@@ -68,7 +104,7 @@ public partial class MainWindow : Window
         if (backend is null)
         {
             updating = false;
-            SetNotice("当前版本的录制功能需要 Windows 11 x64。");
+            SetNotice(L.Text("Recording in this build requires Windows 11 x64."));
             UpdateControls();
             return;
         }
@@ -76,18 +112,19 @@ public partial class MainWindow : Window
         var handle = TryGetPlatformHandle()?.Handle ?? 0;
         if (handle != 0)
         {
-            shortcuts = backend.RegisterShortcuts(handle, () => Dispatcher.UIThread.Post(TogglePause),
-                () => Dispatcher.UIThread.Post(StopActiveRecording));
+            shortcuts = backend.RegisterShortcuts(handle, () => Dispatcher.UIThread.Post(OpenSetupShortcut),
+                () => Dispatcher.UIThread.Post(TogglePause), () => Dispatcher.UIThread.Post(StopActiveRecording), preferences.Shortcuts ?? new());
         }
+        windowOutline = backend.CreateWindowSelectionOutline();
         try { SetUpTray(); }
-        catch (Exception error) { SetNotice($"无法打开系统托盘。{error.Message}"); }
+        catch (Exception error) { SetNotice(L.Format("Could not open the system tray. {0}", error.Message)); }
         try
         {
             var displays = backend.GetDisplays();
-            Displays.ItemsSource = displays;
-            Displays.SelectedItem = displays.FirstOrDefault(display => display.DeviceName == preferences.DisplayName)
+            setup.Displays.ItemsSource = displays;
+            setup.Displays.SelectedItem = displays.FirstOrDefault(display => display.DeviceName == preferences.DisplayName)
                 ?? displays.FirstOrDefault(display => display.IsPrimary) ?? displays.FirstOrDefault();
-            if (Displays.SelectedItem is DisplayTarget selected)
+            if (setup.Displays.SelectedItem is DisplayTarget selected)
             {
                 if (preferences.DisplayName is not null && selected.DeviceName != preferences.DisplayName)
                     preferences.Region = null;
@@ -95,15 +132,15 @@ public partial class MainWindow : Window
             }
             ReloadWindows();
             ReloadApplications();
-            LoadAudioDevices(PlaybackDevices, AudioDirection.Playback, preferences.PlaybackId);
-            LoadAudioDevices(MicrophoneDevices, AudioDirection.Microphone, preferences.MicrophoneId);
+            LoadAudioDevices(setup.PlaybackDevices, AudioDirection.Playback, preferences.PlaybackId);
+            LoadAudioDevices(setup.MicrophoneDevices, AudioDirection.Microphone, preferences.MicrophoneId);
         }
         catch (Exception error)
         {
-            SetNotice($"无法读取部分设备。{error.Message}");
+            SetNotice(L.Format("Could not load some devices. {0}", error.Message));
         }
-        AudioModes.SelectedIndex = (int)preferences.AudioMode;
-        MicrophoneToggle.IsChecked = preferences.MicrophoneEnabled;
+        setup.AudioModes.SelectedIndex = (int)preferences.AudioMode;
+        setup.MicrophoneToggle.IsChecked = preferences.MicrophoneEnabled;
         updating = false;
         UpdateControls();
         RefreshAudio();
@@ -115,13 +152,14 @@ public partial class MainWindow : Window
         var menu = new NativeMenu();
         trayStatus = new NativeMenuItem { Header = "FreeTape", IsEnabled = false };
         menu.Items.Add(trayStatus);
-        menu.Items.Add(MenuItem("打开 FreeTape", ShowMain));
-        trayPause = MenuItem("暂停", TogglePause);
-        trayStop = MenuItem("停止录制", StopActiveRecording);
+        menu.Items.Add(MenuItem(L.Text("Open FreeTape"), ShowMain));
+        trayPause = MenuItem(L.Text("Pause"), TogglePause);
+        trayStop = MenuItem(L.Text("Stop recording"), StopActiveRecording);
+        trayPause.IsEnabled = trayStop.IsEnabled = false;
         menu.Items.Add(trayPause);
         menu.Items.Add(trayStop);
         menu.Items.Add(new NativeMenuItemSeparator());
-        menu.Items.Add(MenuItem("退出", () =>
+        menu.Items.Add(MenuItem(L.Text("Quit"), () =>
         {
             if (session is null && !preparing) Close();
             else
@@ -135,6 +173,12 @@ public partial class MainWindow : Window
         TrayIcon.SetIcons(Application.Current!, new TrayIcons { tray });
     }
 
+    private static WindowIcon LoadTrayIcon(string asset)
+    {
+        using var stream = AssetLoader.Open(new Uri($"avares://FreeTape/Assets/{asset}"));
+        return new WindowIcon(stream);
+    }
+
     private static NativeMenuItem MenuItem(string label, Action action)
     {
         var item = new NativeMenuItem { Header = label };
@@ -144,20 +188,20 @@ public partial class MainWindow : Window
 
     private void ReloadWindows()
     {
-        var old = Windows.SelectedItem as WindowTarget;
+        var old = setup.Windows.SelectedItem as WindowTarget;
         var windows = backend!.GetWindows();
-        Windows.ItemsSource = windows;
-        Windows.SelectedItem = (old is null ? null : windows.FirstOrDefault(item => item.Handle == old.Handle && item.ProcessId == old.ProcessId))
+        setup.Windows.ItemsSource = windows;
+        setup.Windows.SelectedItem = (old is null ? null : windows.FirstOrDefault(item => item.Handle == old.Handle && item.ProcessId == old.ProcessId))
             ?? windows.FirstOrDefault(item => item.ProcessName == preferences.WindowProcess && item.Title == preferences.WindowTitle);
     }
 
     private void ReloadApplications()
     {
-        var old = Applications.SelectedItem as ApplicationTarget;
+        var old = setup.Applications.SelectedItem as ApplicationTarget;
         var targets = backend!.GetApplications(backend.GetWindows());
-        Applications.ItemsSource = targets;
+        setup.Applications.ItemsSource = targets;
         var match = targets.Where(item => item.ProcessName == preferences.ApplicationName).ToArray();
-        Applications.SelectedItem = (old is null ? null : targets.FirstOrDefault(item => item.ProcessId == old.ProcessId && item.ProcessName == old.ProcessName))
+        setup.Applications.SelectedItem = (old is null ? null : targets.FirstOrDefault(item => item.ProcessId == old.ProcessId && item.ProcessName == old.ProcessName))
             ?? match.FirstOrDefault(item => item.WindowTitle == preferences.ApplicationWindowTitle)
             ?? (match.Length == 1 ? match[0] : null);
     }
@@ -169,20 +213,20 @@ public partial class MainWindow : Window
         control.SelectedItem = list.FirstOrDefault(item => item.Id == selected);
     }
 
-    private void SelectDisplayMode(object? sender, RoutedEventArgs args) => SelectMode(CaptureMode.Display);
-    private void SelectWindowMode(object? sender, RoutedEventArgs args) => SelectMode(CaptureMode.Window);
-    private void SelectRegionMode(object? sender, RoutedEventArgs args) => SelectMode(CaptureMode.Region);
-
-    private void SelectMode(CaptureMode mode)
+    private void ChangeMode(CaptureMode mode, bool selected)
     {
-        preferences.CaptureMode = mode;
-        SavePreferences();
+        if (updatingModes) return;
+        if (selected && preferences.CaptureMode != mode)
+        {
+            preferences.CaptureMode = mode;
+            SavePreferences();
+        }
         UpdateControls();
     }
 
     private void DisplayChanged(object? sender, SelectionChangedEventArgs args)
     {
-        if (updating || Displays.SelectedItem is not DisplayTarget selected) return;
+        if (updating || setup.Displays.SelectedItem is not DisplayTarget selected) return;
         if (selected.DeviceName != preferences.DisplayName) preferences.Region = null;
         preferences.DisplayName = selected.DeviceName;
         SavePreferences();
@@ -191,10 +235,13 @@ public partial class MainWindow : Window
 
     private void WindowChanged(object? sender, SelectionChangedEventArgs args)
     {
-        if (updating || Windows.SelectedItem is not WindowTarget selected) return;
-        preferences.WindowTitle = selected.Title;
-        preferences.WindowProcess = selected.ProcessName;
-        SavePreferences();
+        if (updating) return;
+        if (setup.Windows.SelectedItem is WindowTarget selected)
+        {
+            preferences.WindowTitle = selected.Title;
+            preferences.WindowProcess = selected.ProcessName;
+            SavePreferences();
+        }
         UpdateControls();
     }
 
@@ -210,60 +257,76 @@ public partial class MainWindow : Window
     private void RefreshApplications(object? sender, EventArgs args)
     {
         if (updating || backend is null) return;
-        var pid = (Applications.SelectedItem as ApplicationTarget)?.ProcessId;
+        var pid = (setup.Applications.SelectedItem as ApplicationTarget)?.ProcessId;
         updating = true;
         try { ReloadApplications(); }
         finally { updating = false; }
-        if (pid != (Applications.SelectedItem as ApplicationTarget)?.ProcessId || systemInput?.IsAvailable() != true)
+        if (pid != (setup.Applications.SelectedItem as ApplicationTarget)?.ProcessId || systemInput?.IsAvailable() != true)
             RefreshAudio();
     }
 
     private void RefreshPlaybackDevices(object? sender, EventArgs args) =>
-        RefreshDevices(PlaybackDevices, AudioDirection.Playback, preferences.PlaybackId, systemInput);
+        RefreshDevices(setup.PlaybackDevices, AudioDirection.Playback, preferences.PlaybackId, systemInput);
 
     private void RefreshMicrophoneDevices(object? sender, EventArgs args) =>
-        RefreshDevices(MicrophoneDevices, AudioDirection.Microphone, preferences.MicrophoneId, micInput);
+        RefreshDevices(setup.MicrophoneDevices, AudioDirection.Microphone, preferences.MicrophoneId, micInput);
 
     private void RefreshDevices(ComboBox control, AudioDirection direction, string? id, IAudioInput? current)
     {
         if (updating || backend is null) return;
         updating = true;
         try { LoadAudioDevices(control, direction, id); }
-        catch (Exception error) { SetNotice($"无法更新音频设备。{error.Message}"); }
+        catch (Exception error) { SetNotice(L.Format("Could not refresh audio devices. {0}", error.Message)); }
         finally { updating = false; }
         if (current?.IsAvailable() != true || id is null) RefreshAudio();
     }
 
-    private async void SelectRegion(object? sender, RoutedEventArgs args)
+    private async Task PickRegionAsync()
     {
-        if (backend is null || Displays.SelectedItem is not DisplayTarget display) return;
-        var screen = Screens.All.FirstOrDefault(item => item.Bounds.X == display.X && item.Bounds.Y == display.Y);
+        if (backend is null || regionPicker is not null || setupTrial is not { } trial ||
+            setup.Displays.SelectedItem is not DisplayTarget display) return;
+        var screen = ScreenFor(display);
         if (screen is null)
         {
-            SetNotice("显示器已变更，请重新打开 FreeTape 后选择。");
+            SetNotice(L.Text("The display changed. Restart FreeTape and select it again."));
             return;
         }
-        var picker = new RegionPicker(display, screen.Scaling, preferences.Region);
-        var selected = await picker.ShowDialog<RegionSelection?>(this);
-        if (selected is null) return;
-        preferences.Region = selected.Region;
-        SavePreferences();
-        UpdateControls();
-        if (selected.Action != RegionAction.Confirm)
-            await BeginRecordingAsync(selected.Action == RegionAction.Trial);
+        HideSetup();
+        var picker = new RegionPicker(display, screen.Scaling, RegionFor(display), trial);
+        regionPicker = picker;
+        RegionSelection? selected;
+        try { selected = await picker.PickAsync(); }
+        finally { regionPicker = null; }
+        if (setupTrial is null) return;
+        if (selected is not null)
+        {
+            preferences.Region = selected.Region;
+            SavePreferences();
+            UpdateControls();
+            if (selected.Action != RegionAction.Confirm)
+            {
+                await BeginRecordingAsync(selected.Action == RegionAction.Trial);
+                return;
+            }
+            setup.CollapseOptions();
+        }
+        ShowSetup();
     }
+
+    private Screen? ScreenFor(DisplayTarget display) =>
+        Screens.All.FirstOrDefault(screen => screen.Bounds.X == display.X && screen.Bounds.Y == display.Y);
 
     private void AudioModeChanged(object? sender, SelectionChangedEventArgs args)
     {
-        if (updating || AudioModes.SelectedIndex < 0) return;
-        preferences.AudioMode = (SystemAudioMode)AudioModes.SelectedIndex;
+        if (updating || setup.AudioModes.SelectedIndex < 0) return;
+        preferences.AudioMode = (SystemAudioMode)setup.AudioModes.SelectedIndex;
         SavePreferences();
         RefreshAudio();
     }
 
     private void PlaybackChanged(object? sender, SelectionChangedEventArgs args)
     {
-        if (updating || PlaybackDevices.SelectedItem is not AudioDevice selected) return;
+        if (updating || setup.PlaybackDevices.SelectedItem is not AudioDevice selected) return;
         preferences.PlaybackId = selected.Id;
         SavePreferences();
         RefreshAudio();
@@ -271,7 +334,7 @@ public partial class MainWindow : Window
 
     private void ApplicationChanged(object? sender, SelectionChangedEventArgs args)
     {
-        if (updating || Applications.SelectedItem is not ApplicationTarget selected) return;
+        if (updating || setup.Applications.SelectedItem is not ApplicationTarget selected) return;
         preferences.ApplicationName = selected.ProcessName;
         preferences.ApplicationWindowTitle = selected.WindowTitle;
         SavePreferences();
@@ -280,7 +343,7 @@ public partial class MainWindow : Window
 
     private void MicrophoneChanged(object? sender, SelectionChangedEventArgs args)
     {
-        if (updating || MicrophoneDevices.SelectedItem is not AudioDevice selected) return;
+        if (updating || setup.MicrophoneDevices.SelectedItem is not AudioDevice selected) return;
         preferences.MicrophoneId = selected.Id;
         SavePreferences();
         RefreshAudio();
@@ -289,7 +352,7 @@ public partial class MainWindow : Window
     private void MicrophoneToggleChanged(object? sender, RoutedEventArgs args)
     {
         if (updating) return;
-        preferences.MicrophoneEnabled = MicrophoneToggle.IsChecked == true;
+        preferences.MicrophoneEnabled = setup.MicrophoneToggle.IsChecked == true;
         SavePreferences();
         RefreshAudio();
     }
@@ -315,18 +378,18 @@ public partial class MainWindow : Window
         IAudioInput? microphone = null;
         try
         {
-            if (preferences.AudioMode == SystemAudioMode.All && PlaybackDevices.SelectedItem is AudioDevice playback)
+            if (preferences.AudioMode == SystemAudioMode.All && setup.PlaybackDevices.SelectedItem is AudioDevice playback)
                 system = backend.OpenAudioDevice(AudioDirection.Playback, playback);
-            else if (preferences.AudioMode == SystemAudioMode.Application && Applications.SelectedItem is ApplicationTarget target)
+            else if (preferences.AudioMode == SystemAudioMode.Application && setup.Applications.SelectedItem is ApplicationTarget target)
                 system = await backend.OpenApplicationAudioAsync(target, cancellationToken);
             else if (preferences.AudioMode != SystemAudioMode.Off)
-                audioProblem = preferences.AudioMode == SystemAudioMode.Application ? "请选择正在运行的音频应用。" : "请选择可用的播放设备。";
+                audioProblem = preferences.AudioMode == SystemAudioMode.Application ? L.Text("Choose a running app for playback audio.") : L.Text("Choose an available playback device.");
 
             cancellationToken.ThrowIfCancellationRequested();
-            if (preferences.MicrophoneEnabled && MicrophoneDevices.SelectedItem is AudioDevice microphoneDevice)
+            if (preferences.MicrophoneEnabled && setup.MicrophoneDevices.SelectedItem is AudioDevice microphoneDevice)
                 microphone = backend.OpenAudioDevice(AudioDirection.Microphone, microphoneDevice);
             else if (preferences.MicrophoneEnabled)
-                audioProblem = "请选择可用的麦克风。";
+                audioProblem = L.Text("Choose an available microphone.");
 
             systemInput = system;
             micInput = microphone;
@@ -336,7 +399,7 @@ public partial class MainWindow : Window
         catch (Exception error)
         {
             if (!cancellationToken.IsCancellationRequested)
-                audioProblem = $"无法开启选定的音频来源。{error.Message}";
+                audioProblem = L.Format("Could not open the selected audio source. {0}", error.Message);
         }
         finally
         {
@@ -356,11 +419,12 @@ public partial class MainWindow : Window
 
     private async void ChangeSaveDirectory(object? sender, RoutedEventArgs args)
     {
-        var result = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+        var provider = setup.StorageProvider;
+        var result = await provider.OpenFolderPickerAsync(new FolderPickerOpenOptions
         {
-            Title = "选择 FreeTape 保存目录",
+            Title = L.Text("Choose where FreeTape saves recordings"),
             AllowMultiple = false,
-            SuggestedStartLocation = await StorageProvider.TryGetFolderFromPathAsync(preferences.SaveDirectory)
+            SuggestedStartLocation = await provider.TryGetFolderFromPathAsync(preferences.SaveDirectory)
         });
         var chosen = result.FirstOrDefault()?.TryGetLocalPath();
         if (chosen is null) return;
@@ -372,11 +436,13 @@ public partial class MainWindow : Window
     private void UpdateSavePath()
     {
         var defaultFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "FreeTape");
-        ReadyPath.Text = preferences.SaveDirectory == defaultFolder ? @"视频\FreeTape" : preferences.SaveDirectory;
+        var path = preferences.SaveDirectory == defaultFolder ? Path.Combine(L.Text("Videos"), "FreeTape") : preferences.SaveDirectory;
+        ReadyPath.Text = L.Format("Save to: {0}", path);
         ToolTip.SetTip(ReadyPath, preferences.SaveDirectory);
-        var folder = setupTrial == true ? TrialDirectory : preferences.SaveDirectory;
-        SavePath.Text = setupTrial == true ? $"{ReadyPath.Text} / 试录" : ReadyPath.Text;
-        ToolTip.SetTip(SavePath, folder);
+        setup.SavePath.Text = setupTrial == true ? TrialDirectory : preferences.SaveDirectory;
+        var folderName = Path.GetFileName(Path.TrimEndingDirectorySeparator(preferences.SaveDirectory));
+        setup.SaveChoice.Text = setupTrial == true ? L.Text("Test clips") : string.IsNullOrEmpty(folderName) ? path : folderName;
+        ToolTip.SetTip(setup.SaveButton, setup.SavePath.Text);
     }
 
     private void OpenSaveDirectory(object? sender, RoutedEventArgs args)
@@ -392,44 +458,126 @@ public partial class MainWindow : Window
 
     private async void OpenSettings(object? sender, RoutedEventArgs args)
     {
-        var window = new SettingsWindow(preferences.Appearance, shortcuts?.Registered ?? [], appearance =>
-        {
-            preferences.Appearance = appearance;
-            (Application.Current as App)?.ApplyAppearance(appearance);
-            SavePreferences();
-        });
-        await window.ShowDialog(this);
+        await ShowSettingsAsync();
     }
 
-    private string TrialDirectory => Path.Combine(preferences.SaveDirectory, "试录");
+    internal async Task ShowSettingsAsync()
+    {
+        if (settingsOpen || preparing || setupTrial is not null || trialDialogOpen) return;
+        settingsOpen = true;
+        try
+        {
+            var changed = await new SettingsWindow(preferences, shortcuts, SavePreferences, SaveLanguage).ShowDialog<bool>(this);
+            if (changed) (Application.Current as App)?.ReloadLanguage(this, preferences, backend);
+        }
+        finally { settingsOpen = false; }
+    }
+
+    private string? SaveLanguage(UiLanguage language)
+    {
+        var previous = preferences.Language;
+        preferences.Language = language;
+        try { preferences.Save(); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            preferences.Language = previous;
+            return L.Format("Could not save settings. {0}", error.Message);
+        }
+        return null;
+    }
+
+    private void OpenSetupShortcut()
+    {
+        if (settingsOpen || trialDialogOpen || preparing) return;
+        if (setupTrial is not null) ShowMain();
+        else EnterSetup(trial: false);
+    }
+
+    private string TrialDirectory => Path.Combine(preferences.SaveDirectory, L.Text("Trials"));
 
     private void StartTrial(object? sender, RoutedEventArgs args) => EnterSetup(trial: true);
     private void StartRecording(object? sender, RoutedEventArgs args) => EnterSetup(trial: false);
 
     private void EnterSetup(bool trial)
     {
-        if (backend is null || preparing) return;
+        if (backend is null || preparing || trialDialogOpen || setupTrial is not null) return;
+        setupScreen = Screens.ScreenFromWindow(this) ?? Screens.Primary;
         setupTrial = trial;
         ClearNotice();
+        setup.ShowNotice(audioProblem);
         UpdateSavePath();
         UpdateControls();
-        MainScroll.Offset = default;
+        setup.CollapseOptions();
+        if (!setup.ConfirmButton.IsEnabled) setup.ExpandPicture();
+        ShowSetup();
+        Hide();
     }
 
-    private void LeaveSetup(object? sender, RoutedEventArgs args)
+    private void ShowSetup()
     {
+        if (setup.IsVisible) setup.Activate();
+        else setup.ShowOn(setupScreen);
+        UpdateCaptureOutline();
+    }
+
+    private void HideSetup(bool keepOutline = false)
+    {
+        if (!keepOutline) windowOutline?.Hide();
+        setup.Hide();
+    }
+
+    private CaptureRegion RegionFor(DisplayTarget display) =>
+        preferences.Region is { } region && display.Contains(region) ? region : RegionPicker.DefaultRegion(display);
+
+    private CapturePreview SelectedCapture()
+    {
+        var mode = preferences.CaptureMode;
+        var display = setup.Displays.SelectedItem as DisplayTarget;
+        return new CapturePreview(mode, display, setup.Windows.SelectedItem as WindowTarget,
+            mode == CaptureMode.Region && display is not null ? RegionFor(display) : null);
+    }
+
+    private bool UpdateCaptureOutline()
+    {
+        var source = livePreview ?? (setup.IsVisible && !preparing ? SelectedCapture() : null);
+        if (source is { Mode: CaptureMode.Window, Window: { } window }) return windowOutline?.Show(window) == true;
+        if (source is { Mode: not CaptureMode.Window, Display: { } display })
+            return windowOutline?.Show(display, source.Region) == true;
+        windowOutline?.Hide();
+        return false;
+    }
+
+    private void LeaveSetup()
+    {
+        if (setupTrial is null || preparing) return;
         setupTrial = null;
-        ClearNotice();
+        HideSetup();
+        setup.CollapseOptions();
+        setup.ShowNotice(null);
         UpdateSavePath();
         UpdateControls();
-        MainScroll.Offset = default;
+        ShowMain();
+        RevealNotice();
     }
 
     private async void ConfirmRecording(object? sender, RoutedEventArgs args)
     {
         if (setupTrial is not { } trial) return;
-        if (preferences.CaptureMode == CaptureMode.Region && !HasValidRegion()) SelectRegion(sender, args);
-        else await BeginRecordingAsync(trial);
+        await BeginRecordingAsync(trial);
+    }
+
+    internal void RestorePlacement(MainWindow previous)
+    {
+        WindowStartupLocation = WindowStartupLocation.Manual;
+        Position = previous.Position;
+        if (previous.WindowState == WindowState.Normal)
+        {
+            Width = previous.ClientSize.Width;
+            Height = previous.ClientSize.Height;
+        }
+        beforeFullscreen = previous.beforeFullscreen;
+        WindowState = previous.WindowState;
+        FullscreenButton.Content = L.Text(WindowState == WindowState.FullScreen ? "Exit full screen" : "Full screen");
     }
 
     private void ToggleFullscreenClick(object? sender, RoutedEventArgs args) => ToggleFullscreen();
@@ -442,11 +590,8 @@ public partial class MainWindow : Window
             beforeFullscreen = WindowState == WindowState.Maximized ? WindowState.Maximized : WindowState.Normal;
             WindowState = WindowState.FullScreen;
         }
-        FullscreenButton.Content = WindowState == WindowState.FullScreen ? "退出全屏" : "全屏";
+        FullscreenButton.Content = WindowState == WindowState.FullScreen ? L.Text("Exit full screen") : L.Text("Full screen");
     }
-
-    private void PauseOrResume(object? sender, RoutedEventArgs args) => TogglePause();
-    private void StopRecording(object? sender, RoutedEventArgs args) => StopActiveRecording();
 
     private async Task BeginRecordingAsync(bool trial)
     {
@@ -457,60 +602,65 @@ public partial class MainWindow : Window
         interruptionMessage = null;
         interrupted.Clear();
         ClearNotice();
-        if (WindowState is WindowState.FullScreen or WindowState.Maximized)
-        {
-            WindowState = WindowState.Normal;
-            FullscreenButton.Content = "全屏";
-        }
-        UpdateControls();
-        MainScroll.Offset = default;
+        var source = SelectedCapture();
+        livePreview = source;
+        HideSetup(keepOutline: true);
         string? path = null;
-        var windowHandle = TryGetPlatformHandle()?.Handle ?? 0;
         try
         {
+            var display = source.Display;
+            var screen = source.Mode != CaptureMode.Window && display is not null ? ScreenFor(display) : setupScreen;
+            var bar = new RecordingControlsWindow();
+            PixelRect? area = display is not null && source.Region is { } region
+                ? new PixelRect(display.X + region.X, display.Y + region.Y, region.Width & ~1, region.Height & ~1) : null;
+            if (UpdateCaptureOutline()) bar.ShowCaptureHint();
+            controls = bar;
+            bar.PauseRequested += TogglePause;
+            bar.StopRequested += StopActiveRecording;
+            UpdateLiveStatus();
+            bar.ShowOn(screen, area, handle => backend.SetWindowCaptureExcluded(handle, true));
             await pendingAudio;
             if (stopRequested) throw new OperationCanceledException();
             List<IAudioInput> inputs = [];
             if (preferences.AudioMode != SystemAudioMode.Off)
             {
-                if (systemInput?.IsAvailable() != true) throw new InvalidOperationException(audioProblem ?? "系统声音不可用，请重新选择来源。");
+                if (systemInput?.IsAvailable() != true) throw new InvalidOperationException(audioProblem ?? L.Text("System audio is unavailable. Choose another source."));
                 inputs.Add(systemInput);
             }
             if (preferences.MicrophoneEnabled)
             {
-                if (micInput?.IsAvailable() != true) throw new InvalidOperationException(audioProblem ?? "麦克风不可用，请重新选择。");
+                if (micInput?.IsAvailable() != true) throw new InvalidOperationException(audioProblem ?? L.Text("The microphone is unavailable. Choose it again."));
                 inputs.Add(micInput);
             }
             var folder = trial ? TrialDirectory : preferences.SaveDirectory;
-            var prefix = trial ? "FreeTape-试录" : "FreeTape";
+            var prefix = trial ? L.Text("FreeTape-test") : "FreeTape";
             var plannedPath = Path.Combine(folder, $"{prefix}-{DateTime.Now:yyyy-MM-dd-HH-mm-ss-fff}.mp4");
-            var request = new RecordingRequest(preferences.CaptureMode, Displays.SelectedItem as DisplayTarget,
-                Windows.SelectedItem as WindowTarget, preferences.Region, inputs, plannedPath);
-            if (windowHandle != 0) backend.SetWindowCaptureExcluded(windowHandle, true);
+            var request = new RecordingRequest(source.Mode, display, source.Window, source.Region, inputs, plannedPath);
             session = backend.Record(request);
             try { await session.Started; }
             catch { /* Completion carries the recording error and any recovery path. */ }
             if (stopRequested) session.Stop();
-            UpdateControls();
+            UpdateLiveStatus();
             path = await session.Completion;
         }
         catch (OperationCanceledException) when (stopRequested)
         {
-            SetNotice("已取消录制。");
+            SetNotice(L.Text("Recording cancelled."));
         }
         catch (Exception error)
         {
             var recovery = error is RecordingException record && Directory.Exists(record.WorkingDirectory) ? record.WorkingDirectory : null;
-            SetNotice(error.Message, recovery, "打开临时文件夹");
+            SetNotice(error.Message, recovery, L.Text("Open recovery folder"));
         }
         finally
         {
-            if (windowHandle != 0) backend.SetWindowCaptureExcluded(windowHandle, false);
+            livePreview = null;
+            windowOutline?.Hide();
+            controls?.ClosePermanently();
+            controls = null;
             session = null;
             preparing = false;
-            audioWarning?.Close();
-            audioWarning = null;
-            UpdateControls();
+            UpdateLiveStatus();
         }
 
         if (quitWhenFinished)
@@ -518,19 +668,19 @@ public partial class MainWindow : Window
             Close();
             return;
         }
-        ShowMain();
         if (path is null)
         {
-            RevealNotice();
+            ShowSetup();
             return;
         }
 
         setupTrial = null;
+        ShowMain();
         UpdateSavePath();
         UpdateControls();
-        var savedMessage = $"{(trial ? "试录" : "录制")}已保存：\n{path}";
+        var savedMessage = $"{L.Text(trial ? "Test clip saved:" : "Recording saved:")}\n{path}";
         if (interruptionMessage is not null) savedMessage += $"\n{interruptionMessage}";
-        SetNotice(savedMessage, path, "打开视频", showFolder: true);
+        SetNotice(savedMessage, path, L.Text("Open video"), showFolder: true);
         RevealNotice();
         if (!trial) return;
 
@@ -554,7 +704,7 @@ public partial class MainWindow : Window
         if (recordingTrial || session is null) return;
         if (session.State == RecordingState.Recording) session.Pause();
         else if (session.State == RecordingState.Paused) session.Resume();
-        UpdateControls();
+        UpdateLiveStatus();
     }
 
     private void StopActiveRecording()
@@ -562,41 +712,34 @@ public partial class MainWindow : Window
         if (!preparing || stopRequested || session?.State == RecordingState.Finishing) return;
         stopRequested = true;
         session?.Stop();
-        UpdateControls();
+        UpdateLiveStatus();
     }
 
     private void OnTick(object? sender, EventArgs args)
     {
-        if (setupTrial is not null && !preparing)
+        if (setup.IsVisible)
         {
-            UpdateMeter(SystemMeter, SystemMeterLabel, systemInput, preferences.AudioMode != SystemAudioMode.Off);
-            UpdateMeter(MicMeter, MicMeterLabel, micInput, preferences.MicrophoneEnabled);
+            UpdateCaptureOutline();
+            UpdateMeter(setup.SystemMeter, setup.SystemMeterLabel, systemInput, preferences.AudioMode != SystemAudioMode.Off);
+            UpdateMeter(setup.MicMeter, setup.MicMeterLabel, micInput, preferences.MicrophoneEnabled);
         }
         var current = session;
         if (current is null) return;
+        if (livePreview?.Mode == CaptureMode.Window) UpdateCaptureOutline();
         if (recordingTrial && current.State == RecordingState.Recording && current.Elapsed >= TimeSpan.FromSeconds(5))
             current.Stop();
-        UpdateControls();
+        UpdateLiveStatus();
         if (++tick % 11 != 0 || current.State is not (RecordingState.Recording or RecordingState.Paused)) return;
-        CheckAudio(systemInput, "系统声音");
-        CheckAudio(micInput, "麦克风");
+        CheckAudio(systemInput, L.Text("System audio"));
+        CheckAudio(micInput, L.Text("Microphone"));
     }
 
     private void CheckAudio(IAudioInput? input, string path)
     {
         if (input is null || input.IsAvailable() || !interrupted.Add(input)) return;
-        var message = $"{path}中断：{input.Name} 已不可用。画面继续录制。";
+        var message = L.Format("{0} was interrupted: {1} is unavailable. Video is still recording.", path, input.Name);
         interruptionMessage = interruptionMessage is null ? message : interruptionMessage + "\n" + message;
-        SetNotice(interruptionMessage);
-        audioWarning?.Close();
-        var warning = new AudioWarningWindow(message);
-        audioWarning = warning;
-        warning.Opened += (_, _) =>
-        {
-            var handle = warning.TryGetPlatformHandle()?.Handle ?? 0;
-            if (handle != 0) backend?.SetWindowCaptureExcluded(handle, true);
-        };
-        warning.Show();
+        UpdateLiveStatus();
     }
 
     private static void UpdateMeter(ProgressBar meter, TextBlock label, IAudioInput? input, bool enabled)
@@ -604,103 +747,123 @@ public partial class MainWindow : Window
         var level = enabled ? input?.Level ?? 0 : 0;
         meter.Value = level;
         meter.IsVisible = enabled && level >= 0.02;
-        label.Text = !enabled ? "未开启" : input is null ? "未连接" : meter.IsVisible ? "有信号" : "无信号";
+        label.Text = !enabled ? L.Text("Off") : input is null ? L.Text("Not connected") : meter.IsVisible ? L.Text("Signal detected") : L.Text("No signal");
     }
-
-    private bool HasValidRegion() => Displays.SelectedItem is DisplayTarget display &&
-        preferences.Region is { } region && display.Contains(region);
 
     private void UpdateControls()
     {
-        DisplayMode.IsChecked = preferences.CaptureMode == CaptureMode.Display;
-        WindowMode.IsChecked = preferences.CaptureMode == CaptureMode.Window;
-        RegionMode.IsChecked = preferences.CaptureMode == CaptureMode.Region;
-        Displays.IsVisible = preferences.CaptureMode != CaptureMode.Window;
-        Windows.IsVisible = preferences.CaptureMode == CaptureMode.Window;
-        RegionPanel.IsVisible = preferences.CaptureMode == CaptureMode.Region;
-        var validRegion = HasValidRegion();
-        RegionSize.Text = validRegion ? $"{preferences.Region!.Width & ~1} × {preferences.Region.Height & ~1}" : "未选区域";
-        RegionCaption.Text = validRegion ? "已选区域" : "录制区域";
-        RegionButton.Content = validRegion ? "重新框选" : "框选区域";
-        PlaybackDevices.IsVisible = preferences.AudioMode == SystemAudioMode.All;
-        Applications.IsVisible = preferences.AudioMode == SystemAudioMode.Application;
-        MicrophoneDevices.IsVisible = preferences.MicrophoneEnabled;
-        bool inSetup = !preparing && setupTrial is not null;
-        ReadySummary.IsVisible = !preparing && !inSetup;
-        CaptureOptions.IsVisible = SetupActions.IsVisible = inSetup;
-        IdleActions.IsVisible = ReadySummary.IsVisible;
-        LiveActions.IsVisible = LiveStatus.IsVisible = LiveDetails.IsVisible = preparing;
-        FullscreenButton.IsEnabled = SettingsButton.IsEnabled = !preparing;
+        updatingModes = true;
+        setup.DisplayMode.IsChecked = preferences.CaptureMode == CaptureMode.Display;
+        setup.WindowMode.IsChecked = preferences.CaptureMode == CaptureMode.Window;
+        setup.RegionMode.IsChecked = preferences.CaptureMode == CaptureMode.Region;
+        updatingModes = false;
+        setup.Displays.IsVisible = preferences.CaptureMode != CaptureMode.Window;
+        setup.Windows.IsVisible = preferences.CaptureMode == CaptureMode.Window;
+        setup.SelectedWindowLabel.IsVisible = setup.Windows.IsVisible && setup.Windows.SelectedItem is WindowTarget;
+        setup.SelectedWindowLabel.Text = setup.Windows.SelectedItem is WindowTarget selectedWindow
+            ? L.Format("Selected: {0}", selectedWindow.Title) : null;
+        ToolTip.SetTip(setup.SelectedWindowLabel, setup.SelectedWindowLabel.Text);
+        UpdateCaptureOutline();
+        setup.RegionPanel.IsVisible = preferences.CaptureMode == CaptureMode.Region;
+        var region = setup.Displays.SelectedItem is DisplayTarget display ? RegionFor(display) : null;
+        var dimensions = region is not null ? $"{region.Width & ~1} × {region.Height & ~1}" : L.Text("No region selected");
+        setup.RegionSize.Text = dimensions;
+        setup.RegionButton.Content = L.Text("Adjust region");
+        setup.PlaybackDevices.IsVisible = preferences.AudioMode == SystemAudioMode.All;
+        setup.Applications.IsVisible = preferences.AudioMode == SystemAudioMode.Application;
+        setup.MicrophoneDevices.IsVisible = preferences.MicrophoneEnabled;
         TrialButton.IsEnabled = RecordButton.IsEnabled = backend is not null;
-        SetupTitle.Text = setupTrial == true ? "设置试录" : "设置录制";
-        ConfirmRecordingButton.Content = preferences.CaptureMode == CaptureMode.Region && !validRegion
-            ? "框选录制区域" : setupTrial == true ? "开始试录" : "开始录制";
-        ConfirmRecordingButton.IsEnabled = preferences.CaptureMode == CaptureMode.Window
-            ? Windows.SelectedItem is WindowTarget : Displays.SelectedItem is DisplayTarget;
-        ReadyPicture.Text = $"画面：{preferences.CaptureMode switch
+        setup.ConfirmButton.Content = setupTrial == true ? L.Text("Start test") : L.Text("Record");
+        setup.ConfirmButton.IsEnabled = preferences.CaptureMode == CaptureMode.Window
+            ? setup.Windows.SelectedItem is WindowTarget : setup.Displays.SelectedItem is DisplayTarget;
+        var picture = preferences.CaptureMode switch
         {
-            CaptureMode.Window => (Windows.SelectedItem as WindowTarget)?.Title ?? "未选窗口",
-            CaptureMode.Region => validRegion ? $"区域 {RegionSize.Text}" : "未选区域",
-            _ => (Displays.SelectedItem as DisplayTarget)?.Label ?? "未选显示器"
-        }}";
+            CaptureMode.Window => (setup.Windows.SelectedItem as WindowTarget)?.Title ?? L.Text("No window selected"),
+            CaptureMode.Region => region is not null ? L.Format("Region {0}", dimensions) : L.Text("No region selected"),
+            _ => (setup.Displays.SelectedItem as DisplayTarget)?.Label ?? L.Text("No display selected")
+        };
+        setup.PictureChoice.Text = preferences.CaptureMode switch
+        {
+            CaptureMode.Window => picture,
+            CaptureMode.Region => region is not null ? dimensions : L.Text("No region selected"),
+            _ => L.Text("Screen")
+        };
+        ToolTip.SetTip(setup.PictureButton, picture);
         var playback = preferences.AudioMode switch
         {
-            SystemAudioMode.Off => "系统声音关闭",
-            SystemAudioMode.Application => (Applications.SelectedItem as ApplicationTarget)?.Name ?? "未选音频应用",
-            _ => "全部系统声音"
+            SystemAudioMode.Off => L.Text("Off"),
+            SystemAudioMode.Application => (setup.Applications.SelectedItem as ApplicationTarget)?.Name ?? L.Text("No app selected"),
+            _ => L.Text("All audio")
         };
-        ReadySound.Text = $"声音：{playback} · 麦克风{(preferences.MicrophoneEnabled ? "开启" : "关闭")}";
-        if (preparing)
-        {
-            LivePicture.Text = ReadyPicture.Text;
-            LivePath.Text = $"保存到：{(recordingTrial ? TrialDirectory : preferences.SaveDirectory)}";
-        }
+        setup.AudioChoice.Text = playback;
+        ToolTip.SetTip(setup.AudioButton, playback);
+        setup.MicChoice.Text = preferences.MicrophoneEnabled ? L.Text("On") : L.Text("Off");
+        ReadyPicture.Text = L.Format("Picture: {0}", picture);
+        ReadySound.Text = L.Format("Audio: {0} · Mic: {1}", playback, setup.MicChoice.Text);
+    }
+
+    private void UpdateLiveStatus()
+    {
         var state = session?.State ?? RecordingState.Starting;
         var elapsed = session?.Elapsed ?? TimeSpan.Zero;
         var status = state switch
         {
-            RecordingState.Finishing => "正在保存",
-            _ when stopRequested => "正在停止",
-            RecordingState.Paused => "已暂停",
-            RecordingState.Recording when recordingTrial => "正在试录",
-            RecordingState.Recording => "录制中",
-            _ => "正在准备录制"
+            RecordingState.Finishing => L.Text("Saving"),
+            _ when stopRequested => L.Text("Stopping"),
+            RecordingState.Paused => L.Text("Paused"),
+            RecordingState.Recording when recordingTrial => L.Text("Testing"),
+            RecordingState.Recording => L.Text("Recording"),
+            _ => L.Text("Starting")
         };
         var formatted = $"{(int)elapsed.TotalHours:00}:{elapsed.Minutes:00}:{elapsed.Seconds:00}";
-        var stopKeys = shortcuts?.Registered.FirstOrDefault(item => item.Label == "停止录制")?.Keys;
-        RecordingLabel.Text = status;
-        RecordingDot.IsVisible = state == RecordingState.Recording && !stopRequested;
-        RecordingHint.Text = state switch
+        var stopKeys = shortcuts?.Registered.FirstOrDefault(item => item.Label == ShortcutBindings.Label(ShortcutAction.Stop))?.Keys;
+        var hint = state switch
         {
-            RecordingState.Starting when !stopRequested => "等待画面和音频就绪",
-            RecordingState.Finishing => "正在生成 MP4，请稍候",
-            _ when stopRequested => "正在结束采集，请稍候",
-            _ when recordingTrial => "录满 5 秒自动保存，也可以提前结束",
-            _ => stopKeys is null ? "点击「停止录制」保存视频" : $"点击停止，或按 {stopKeys}"
+            RecordingState.Starting when !stopRequested => L.Text("Waiting for video and audio"),
+            RecordingState.Finishing => L.Text("Saving the MP4…"),
+            _ when stopRequested => L.Text("Finishing capture…"),
+            _ when recordingTrial => L.Text("Saves automatically after 5 seconds"),
+            _ => stopKeys is null ? L.Text("Stop and save video") : $"{L.Text("Stop and save video")} · {stopKeys}"
         };
-        ElapsedLabel.Text = recordingTrial ? $"{Math.Min(elapsed.Seconds, 5):00} / 05 秒" : formatted;
-        PauseButton.IsVisible = !recordingTrial;
-        Grid.SetColumnSpan(StopButton, recordingTrial ? 2 : 1);
-        Grid.SetColumn(StopButton, recordingTrial ? 0 : 1);
-        PauseButton.Content = state == RecordingState.Paused ? "继续" : "暂停";
-        PauseButton.IsEnabled = !stopRequested && !recordingTrial && state is (RecordingState.Recording or RecordingState.Paused);
-        string stopLabel = state == RecordingState.Starting ? "取消" : recordingTrial ? "结束试录" : "停止录制";
-        StopButton.Content = stopLabel;
-        StopButton.IsEnabled = preparing && !stopRequested && state != RecordingState.Finishing;
+        bool canPause = !stopRequested && !recordingTrial && state is (RecordingState.Recording or RecordingState.Paused);
+        string stopLabel = state == RecordingState.Starting ? L.Text("Cancel") : recordingTrial ? L.Text("End test") : L.Text("Stop recording");
+        bool canStop = preparing && !stopRequested && state != RecordingState.Finishing;
+        bool recording = preparing && !stopRequested && state == RecordingState.Recording;
+        bool paused = preparing && !stopRequested && state == RecordingState.Paused;
+        controls?.UpdateStatus(status, recordingTrial ? L.Format("{0:00} / 05 s", Math.Clamp((int)elapsed.TotalSeconds, 0, 5)) : formatted,
+            recording, recordingTrial, paused,
+            canPause, stopLabel, canStop, hint, interruptionMessage);
         if (tray is not null)
         {
+            var stateIcon = paused ? PausedTrayIcon.Value : recording ? RecordingTrayIcon.Value : Icon;
+            if (tray.Icon != stateIcon) tray.Icon = stateIcon;
             var label = preparing ? $"FreeTape · {status} {formatted}" : "FreeTape";
             if (tray.ToolTipText != label) tray.ToolTipText = label;
-            trayStatus!.Header = interruptionMessage is not null && preparing ? $"{status} {formatted} · 音频中断" : label;
-            trayPause!.Header = state == RecordingState.Paused ? "继续" : "暂停";
-            trayPause.IsEnabled = PauseButton.IsEnabled;
+            trayStatus!.Header = interruptionMessage is not null && preparing ? $"{status} {formatted} · {L.Text("Audio lost")}" : label;
+            trayPause!.Header = state == RecordingState.Paused ? L.Text("Resume") : L.Text("Pause");
+            trayPause.IsEnabled = canPause;
             trayStop!.Header = stopLabel;
-            trayStop.IsEnabled = StopButton.IsEnabled;
+            trayStop.IsEnabled = canStop;
         }
     }
 
     private void ShowMain()
     {
+        if (preparing)
+        {
+            controls?.Activate();
+            return;
+        }
+        if (regionPicker is { } picker)
+        {
+            picker.Activate();
+            return;
+        }
+        if (setupTrial is not null)
+        {
+            ShowSetup();
+            return;
+        }
         if (!IsVisible) Show();
         if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
         Activate();
@@ -709,6 +872,7 @@ public partial class MainWindow : Window
     private void SetNotice(string text, string? target = null, string? action = null, bool showFolder = false)
     {
         Notice.Text = text;
+        if (setupTrial is not null) setup.ShowNotice(text);
         noticeTarget = target;
         NoticeAction.IsVisible = target is not null;
         NoticeAction.Content = action;
@@ -719,6 +883,7 @@ public partial class MainWindow : Window
     private void ClearNotice()
     {
         NoticePanel.IsVisible = false;
+        setup.ShowNotice(null);
         Notice.Text = null;
         noticeTarget = null;
     }
@@ -741,13 +906,13 @@ public partial class MainWindow : Window
     private void OpenLocal(string path)
     {
         try { Process.Start(new ProcessStartInfo(path) { UseShellExecute = true }); }
-        catch (Exception error) { SetNotice($"无法打开文件或文件夹。{error.Message}"); }
+        catch (Exception error) { SetNotice(L.Format("Could not open the file or folder. {0}", error.Message)); }
     }
 
     private void SavePreferences()
     {
         try { preferences.Save(); }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { SetNotice($"无法保存设置。{error.Message}"); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { SetNotice(L.Format("Could not save settings. {0}", error.Message)); }
     }
 
     private void OnClosing(object? sender, WindowClosingEventArgs args)
@@ -761,10 +926,14 @@ public partial class MainWindow : Window
     private void OnClosed(object? sender, EventArgs args)
     {
         timer.Stop();
+        setupTrial = null;
+        regionPicker?.Close();
+        setup.ClosePermanently();
         audioCancellation?.Cancel();
         audioCancellation?.Dispose();
         systemInput?.Dispose();
         micInput?.Dispose();
+        windowOutline?.Dispose();
         shortcuts?.Dispose();
         tray?.Dispose();
     }

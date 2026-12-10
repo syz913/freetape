@@ -65,7 +65,7 @@ internal sealed class AudioTrack : IDisposable
             {
                 writer.Dispose();
             }
-            if (Failure is not null) throw new IOException($"无法保存 {input.Name} 的声音。", Failure);
+            if (Failure is not null) throw new IOException(L.Format("Could not save audio from {0}.", input.Name), Failure);
         }
     }
 

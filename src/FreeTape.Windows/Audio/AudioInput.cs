@@ -41,7 +41,7 @@ internal sealed class AudioInput : IAudioInput
     public static IReadOnlyList<AudioDevice> Devices(DataFlow flow)
     {
         using var devices = new MMDeviceEnumerator();
-        List<AudioDevice> result = [new(null, flow == DataFlow.Render ? "跟随系统播放设备" : "跟随系统麦克风")];
+        List<AudioDevice> result = [new(null, flow == DataFlow.Render ? L.Text("System default playback device") : L.Text("System default microphone"))];
         foreach (var device in devices.EnumerateAudioEndPoints(flow, DeviceState.Active))
         {
             using (device) result.Add(new AudioDevice(device.ID, device.FriendlyName));
@@ -139,7 +139,7 @@ internal sealed class AudioInput : IAudioInput
 
     private void OnStopped(object? sender, StoppedEventArgs args)
     {
-        if (!disposed) Failure = args.Exception ?? new InvalidOperationException("音频采集提前停止。");
+        if (!disposed) Failure = args.Exception ?? new InvalidOperationException(L.Text("Audio capture stopped unexpectedly."));
     }
 
     public void Dispose()

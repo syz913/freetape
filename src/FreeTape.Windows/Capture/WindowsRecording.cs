@@ -71,18 +71,18 @@ internal sealed class WindowsRecording : IRecordingSession
     private void Validate()
     {
         if (!Path.IsPathFullyQualified(request.OutputPath) || File.Exists(request.OutputPath))
-            throw new IOException("请选择可用的保存位置。");
+            throw new IOException(L.Text("Choose a valid save location."));
         if (request.Mode == CaptureMode.Window)
         {
             if (request.Window is null || !CaptureTargets.IsValid(request.Window))
-                throw new InvalidOperationException("窗口已关闭或最小化，请重新选择。");
+                throw new InvalidOperationException(L.Text("The window closed or was minimized. Choose a window again."));
         }
         else if (request.Display is null || !CaptureTargets.Displays().Any(display => display == request.Display))
         {
-            throw new InvalidOperationException("显示器不可用，请重新选择。");
+            throw new InvalidOperationException(L.Text("The display is unavailable. Choose it again."));
         }
         if (request.Mode == CaptureMode.Region && (request.Region is null || !request.Display!.Contains(request.Region)))
-            throw new InvalidOperationException("请先选择有效的录制区域。");
+            throw new InvalidOperationException(L.Text("Choose a valid region first."));
     }
 
     private async Task<string> RunAsync()
@@ -177,13 +177,13 @@ internal sealed class WindowsRecording : IRecordingSession
                 native.Stop();
                 try { await completed.Task.WaitAsync(TimeSpan.FromSeconds(20)).ConfigureAwait(false); }
                 catch (Exception error) when (error is TimeoutException or IOException) { }
-                throw new TimeoutException("没有收到录制画面。请检查显示器或窗口是否可用。");
+                throw new TimeoutException(L.Text("No video frames arrived. Check that the display or window is available."));
             }
             await completed.Task.ConfigureAwait(false);
             if (!started.Task.IsCompletedSuccessfully)
-                throw new IOException("录制结束前没有收到画面。");
+                throw new IOException(L.Text("Recording ended before any video frames arrived."));
             if (!File.Exists(path) || new FileInfo(path).Length < 64)
-                throw new IOException("Windows 未生成可用的视频文件。");
+                throw new IOException(L.Text("Windows did not produce a usable video file."));
         }
         finally
         {
@@ -198,7 +198,8 @@ internal sealed class WindowsRecording : IRecordingSession
 
         var display = new DisplayRecordingSource(request.Display!.DeviceName)
         {
-            RecorderApi = RecorderApi.WindowsGraphicsCapture,
+            // Desktop Duplication has no system capture border. Keep WGC for window-only capture.
+            RecorderApi = RecorderApi.DesktopDuplication,
             IsCursorCaptureEnabled = true
         };
         if (request.Mode == CaptureMode.Region && request.Region is { } region)

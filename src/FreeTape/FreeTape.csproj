@@ -9,6 +9,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyTitle>FreeTape</AssemblyTitle>
+    <ApplicationIcon>Assets/FreeTape.ico</ApplicationIcon>
     <Description>A simple, open-source screen recorder for Windows.</Description>
   </PropertyGroup>
   <ItemGroup>

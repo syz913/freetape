@@ -16,6 +16,8 @@
                     <SolidColorBrush x:Key="SelectedBrush">#E2ECFF</SolidColorBrush>
                     <SolidColorBrush x:Key="MeterBrush">#2456B8</SolidColorBrush>
                     <SolidColorBrush x:Key="RecordBrush">#B82940</SolidColorBrush>
+                    <SolidColorBrush x:Key="PausedBrush">#925404</SolidColorBrush>
+                    <SolidColorBrush x:Key="StopSurfaceBrush">#FBE9EC</SolidColorBrush>
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="Dark">
                     <SolidColorBrush x:Key="PanelBrush">#1B2534</SolidColorBrush>
@@ -30,6 +32,8 @@
                     <SolidColorBrush x:Key="SelectedBrush">#293E61</SolidColorBrush>
                     <SolidColorBrush x:Key="MeterBrush">#7198ED</SolidColorBrush>
                     <SolidColorBrush x:Key="RecordBrush">#FF9BA8</SolidColorBrush>
+                    <SolidColorBrush x:Key="PausedBrush">#FFC476</SolidColorBrush>
+                    <SolidColorBrush x:Key="StopSurfaceBrush">#442531</SolidColorBrush>
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
         </ResourceDictionary>
@@ -47,7 +51,7 @@
             <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
             <Setter Property="FontSize" Value="12" />
         </Style>
-        <Style Selector="Button.quiet, Button.primary">
+        <Style Selector="Button.quiet, Button.primary, Button.stop-capture">
             <Setter Property="HorizontalContentAlignment" Value="Center" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="MinHeight" Value="36" />
@@ -75,6 +79,19 @@
             <Setter Property="BorderBrush" Value="{DynamicResource PrimaryBrush}" />
             <Setter Property="Foreground" Value="{DynamicResource OnPrimaryBrush}" />
             <Setter Property="Opacity" Value="0.84" />
+        </Style>
+        <Style Selector="Button.stop-capture">
+            <Setter Property="Foreground" Value="{DynamicResource RecordBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource StopSurfaceBrush}" />
+            <Setter Property="Background" Value="{DynamicResource StopSurfaceBrush}" />
+        </Style>
+        <Style Selector="Button.stop-capture:pointerover /template/ ContentPresenter, Button.stop-capture:pressed /template/ ContentPresenter">
+            <Setter Property="Foreground" Value="{DynamicResource RecordBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource StopSurfaceBrush}" />
+            <Setter Property="Background" Value="{DynamicResource StopSurfaceBrush}" />
+        </Style>
+        <Style Selector="Button.stop-capture:pointerover /template/ ContentPresenter">
+            <Setter Property="BorderBrush" Value="{DynamicResource RecordBrush}" />
         </Style>
         <Style Selector="Button.link">
             <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />

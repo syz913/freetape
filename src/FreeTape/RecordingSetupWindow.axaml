@@ -1,0 +1,109 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="using:FreeTape"
+        x:Class="FreeTape.RecordingSetupWindow" Title="{local:UiText 'FreeTape · Recording setup'}"
+        Width="480" SizeToContent="Height" CanResize="False" WindowDecorations="None"
+        ShowInTaskbar="False" Topmost="True" Background="Transparent" TransparencyLevelHint="Transparent">
+    <Window.Styles>
+        <Style Selector="ToggleButton.option">
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Left" />
+            <Setter Property="Padding" Value="8,5" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="7" />
+        </Style>
+        <Style Selector="ToggleButton.option:checked /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource SelectedBrush}" />
+        </Style>
+    </Window.Styles>
+    <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}"
+            BorderThickness="1" CornerRadius="12" ClipToBounds="True">
+        <Grid RowDefinitions="*,Auto,Auto">
+            <ScrollViewer x:Name="OptionScroll" IsVisible="False" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <Border Padding="14,12" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1">
+                    <Grid>
+                        <StackPanel x:Name="PicturePanel" IsVisible="False" Spacing="8">
+                            <TextBlock Classes="section" Text="{local:UiText 'Capture source'}" />
+                            <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="8" Padding="3">
+                                <Grid ColumnDefinitions="*,*,*" ColumnSpacing="3">
+                                    <ToggleButton x:Name="DisplayMode" Classes="capture-mode" Content="{local:UiText 'Screen'}" HorizontalAlignment="Stretch" />
+                                    <ToggleButton x:Name="WindowMode" Grid.Column="1" Classes="capture-mode" Content="{local:UiText 'Window'}" HorizontalAlignment="Stretch" />
+                                    <ToggleButton x:Name="RegionMode" Grid.Column="2" Classes="capture-mode" Content="{local:UiText 'Region'}" HorizontalAlignment="Stretch" />
+                                </Grid>
+                            </Border>
+                            <ComboBox x:Name="Displays" PlaceholderText="{local:UiText 'Choose a display'}" AutomationProperties.Name="{local:UiText 'Display'}" HorizontalAlignment="Stretch" />
+                            <ComboBox x:Name="Windows" PlaceholderText="{local:UiText 'Choose a window'}" AutomationProperties.Name="{local:UiText 'Window to record'}" HorizontalAlignment="Stretch" />
+                            <TextBlock x:Name="SelectedWindowLabel" Classes="secondary" IsVisible="False" TextTrimming="CharacterEllipsis" />
+                            <Grid x:Name="RegionPanel" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                <TextBlock x:Name="RegionSize" Classes="secondary" VerticalAlignment="Center" />
+                                <Button x:Name="RegionButton" Grid.Column="1" Classes="quiet" Content="{local:UiText 'Adjust region'}" />
+                            </Grid>
+                        </StackPanel>
+                        <StackPanel x:Name="AudioPanel" IsVisible="False" Spacing="8">
+                            <TextBlock Classes="section" Text="{local:UiText 'System audio'}" />
+                            <ComboBox x:Name="AudioModes" AutomationProperties.Name="{local:UiText 'System audio mode'}" HorizontalAlignment="Stretch">
+                                <ComboBoxItem Content="{local:UiText 'Off'}" />
+                                <ComboBoxItem Content="{local:UiText 'All audio'}" />
+                                <ComboBoxItem Content="{local:UiText 'One app'}" />
+                            </ComboBox>
+                            <ComboBox x:Name="PlaybackDevices" PlaceholderText="{local:UiText 'Choose a playback device'}" AutomationProperties.Name="{local:UiText 'Playback device'}" HorizontalAlignment="Stretch" />
+                            <ComboBox x:Name="Applications" PlaceholderText="{local:UiText 'Choose an app'}" AutomationProperties.Name="{local:UiText 'Audio app'}" HorizontalAlignment="Stretch" />
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                                <TextBlock x:Name="SystemMeterLabel" Classes="secondary" Text="{local:UiText 'Off'}" />
+                                <ProgressBar x:Name="SystemMeter" Grid.Column="1" Classes="meter" IsVisible="False" AutomationProperties.Name="{local:UiText 'System audio level'}" />
+                            </Grid>
+                        </StackPanel>
+                        <StackPanel x:Name="MicPanel" IsVisible="False" Spacing="8">
+                            <Grid ColumnDefinitions="*,Auto">
+                                <TextBlock Classes="section" Text="{local:UiText 'Microphone'}" VerticalAlignment="Center" />
+                                <ToggleSwitch x:Name="MicrophoneToggle" Grid.Column="1" AutomationProperties.Name="{local:UiText 'Microphone switch'}" OnContent="{local:UiText 'On'}" OffContent="{local:UiText 'Off'}" />
+                            </Grid>
+                            <ComboBox x:Name="MicrophoneDevices" PlaceholderText="{local:UiText 'Choose a microphone'}" AutomationProperties.Name="{local:UiText 'Microphone device'}" HorizontalAlignment="Stretch" />
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                                <TextBlock x:Name="MicMeterLabel" Classes="secondary" Text="{local:UiText 'Off'}" />
+                                <ProgressBar x:Name="MicMeter" Grid.Column="1" Classes="meter" IsVisible="False" AutomationProperties.Name="{local:UiText 'Microphone level'}" />
+                            </Grid>
+                        </StackPanel>
+                        <StackPanel x:Name="SavePanel" IsVisible="False" Spacing="8">
+                            <TextBlock Classes="section" Text="{local:UiText 'Save location'}" />
+                            <SelectableTextBlock x:Name="SavePath" Classes="secondary" TextWrapping="Wrap" />
+                            <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                                <Button x:Name="ChangeFolderButton" Classes="quiet" Content="{local:UiText 'Change folder'}" />
+                                <Button x:Name="OpenFolderButton" Classes="quiet" Content="{local:UiText 'Open folder'}" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+            </ScrollViewer>
+            <TextBlock x:Name="SetupNotice" Grid.Row="1" IsVisible="False" Classes="secondary"
+                       MaxLines="3" TextTrimming="CharacterEllipsis" TextWrapping="Wrap" Margin="14,9,14,1" />
+            <Grid Grid.Row="2" ColumnDefinitions="Auto,*,*,*,*,Auto" ColumnSpacing="3" Margin="7">
+                <Button Classes="link" Content="←" ToolTip.Tip="{local:UiText 'Back · Esc'}" AutomationProperties.Name="{local:UiText 'Back to FreeTape'}" VerticalAlignment="Center" Click="RequestCancel" />
+                <ToggleButton x:Name="PictureButton" Grid.Column="1" Classes="option" AutomationProperties.Name="{local:UiText 'Picture'}" IsCheckedChanged="TogglePanel">
+                    <StackPanel>
+                        <TextBlock Classes="section" Text="{local:UiText 'Picture'}" />
+                        <TextBlock x:Name="PictureChoice" Classes="secondary" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                </ToggleButton>
+                <ToggleButton x:Name="AudioButton" Grid.Column="2" Classes="option" AutomationProperties.Name="{local:UiText 'System audio'}" IsCheckedChanged="TogglePanel">
+                    <StackPanel>
+                        <TextBlock Classes="section" Text="{local:UiText 'Audio'}" />
+                        <TextBlock x:Name="AudioChoice" Classes="secondary" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                </ToggleButton>
+                <ToggleButton x:Name="MicButton" Grid.Column="3" Classes="option" AutomationProperties.Name="{local:UiText 'Microphone'}" IsCheckedChanged="TogglePanel">
+                    <StackPanel>
+                        <TextBlock Classes="section" Text="{local:UiText 'Microphone'}" />
+                        <TextBlock x:Name="MicChoice" Classes="secondary" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                </ToggleButton>
+                <ToggleButton x:Name="SaveButton" Grid.Column="4" Classes="option" AutomationProperties.Name="{local:UiText 'Save location'}" IsCheckedChanged="TogglePanel">
+                    <StackPanel>
+                        <TextBlock Classes="section" Text="{local:UiText 'Save to'}" />
+                        <TextBlock x:Name="SaveChoice" Classes="secondary" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                </ToggleButton>
+                <Button x:Name="ConfirmButton" Grid.Column="5" Classes="primary" Content="{local:UiText 'Record'}" VerticalAlignment="Center" Margin="4,0,0,0" />
+            </Grid>
+        </Grid>
+    </Border>
+</Window>

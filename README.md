@@ -7,8 +7,8 @@
 </div>
 
 <p align="center">
-  <img src="docs/images/freetape-light.png" alt="FreeTape main window in light mode" width="395">
-  <img src="docs/images/freetape-dark.png" alt="FreeTape main window in dark mode" width="395">
+  <img src="docs/images/freetape-en-light.png" alt="FreeTape main window in English, light mode" width="395">
+  <img src="docs/images/freetape-en-dark.png" alt="FreeTape main window in English, dark mode" width="395">
 </p>
 
 ## A recorder you can set up at a glance
@@ -16,7 +16,7 @@
 - **Capture the part you need.** Choose a display, a window, or a region you draw on screen.
 - **Record a call through headphones.** Capture playback from one app or the whole output device. Turn your mic on separately and check both levels before recording.
 - **Check a five-second sample.** Review the picture and sound, then use the same settings for the full recording.
-- **Stay in your meeting.** Pause, resume, or stop from the system tray or with global shortcuts. FreeTape alerts you when an audio source drops and keeps capturing the screen.
+- **Keep the controls in reach.** The main window hides while you record. A small, draggable control bar shows elapsed time and offers pause, resume, and stop. The tray and global shortcuts still work. If an audio source drops, the bar alerts you and video keeps recording.
 - **Get a local MP4.** FreeTape remembers your settings and offers light, dark, and system appearance modes.
 
 ## Platform support
@@ -24,7 +24,7 @@
 | Platform | Status |
 | --- | --- |
 | Windows 11 x64 | Recording backend available |
-| macOS | Planned for the first release. The Avalonia UI cross-builds for Apple Silicon. Screen and audio recording are pending. |
+| macOS | Apple Silicon recording backend in development. No downloadable build yet. |
 | Linux | Shared Avalonia interface available to build. Recording backend pending. |
 
 ## Get started
@@ -35,14 +35,17 @@ On Windows 11, install the [.NET 10 SDK](https://dotnet.microsoft.com/download/d
 dotnet run --project src/FreeTape/FreeTape.csproj
 ```
 
-1. Click **Record** or **Test 5 seconds** to review the settings for this capture. Pick a display, window, or region. After drawing a region, use the buttons beside it to record or test immediately.
-2. Pick all playback audio, one app, or no playback audio. Enable the mic if needed. Browser audio is captured at the application level, so other tabs in that browser may be included.
-3. The bottom bar stays visible with the timer and recording controls. Your MP4 appears in the selected folder, which defaults to `Videos\FreeTape`. Test clips are automatically saved in its `试录` subfolder; the result shows the path and lets you open the clip or folder.
+1. Click **Record** or **Test 5 s**. The floating setup bar opens and a blue outline shows what will be captured. Open **Picture** to switch displays, windows, or regions; the outline follows your selection. In region mode you can start with the default or previous area, or click **Adjust region** to move the frame, resize its edges or corners, or draw a new one.
+2. Click **System audio**, **Microphone**, or **Save to** to change those options. Browser audio is captured at the application level, so other tabs in that browser may be included.
+3. Start recording. The main window hides and the floating controls stay on screen. The blue outline stays on screen but isn’t saved in the video. Screen and region capture use Desktop Duplication without a Windows yellow border; window capture may still show the Windows indicator. Drag the control bar by its left end and use **Stop** to save. MP4s go to the selected folder (by default `Videos\FreeTape`), with test clips in its `Trials` subfolder (`试录` when using Chinese).
 
-Resize the main window to fit your screen, scroll the settings while the bottom bar stays in place, or press `F11` to toggle full screen.
+The main window can still be resized or switched to full screen with `F11`. The back arrow on the setup bar returns to it.
 
-| Action | Global shortcut |
+FreeTape uses English by default. Switch to Simplified Chinese or follow the system language in **Settings**; the interface updates immediately. You can also change, clear, or restore the global shortcuts there.
+
+| Action | Default global shortcut |
 | --- | --- |
+| Open recording setup | `Ctrl` + `Shift` + `F8` |
 | Pause or resume | `Ctrl` + `Shift` + `F9` |
 | Stop | `Ctrl` + `Shift` + `F10` |
 

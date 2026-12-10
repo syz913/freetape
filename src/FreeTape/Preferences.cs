@@ -31,6 +31,8 @@ internal sealed class Preferences
     public string? MicrophoneId { get; set; }
     public string SaveDirectory { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "FreeTape");
     public Appearance Appearance { get; set; }
+    public UiLanguage Language { get; set; } = UiLanguage.English;
+    public ShortcutBindings Shortcuts { get; set; } = new();
 
     public static Preferences Load()
     {
