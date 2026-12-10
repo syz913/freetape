@@ -16,7 +16,7 @@ open artifacts/FreeTape-osx-arm64/FreeTape.app
 
 The script publishes the self-contained .NET app, compiles the arm64 Objective-C capture bridge against the Apple SDK, sets the bundle identifier and microphone usage description, and ad hoc signs the app for local development. Move any existing output bundle aside before running it again. A managed `dotnet build` or cross-publish for `osx-arm64` on Windows does **not** build the capture library or produce a recording-ready `.app`.
 
-The **Build macOS preview** GitHub Actions workflow can also compile and package the app on an arm64 macOS runner. Its ZIP is an ad hoc signed test artifact, not a notarized release, and a successful workflow does not verify screen or audio recording.
+The **Build macOS preview** GitHub Actions workflow can also compile and package the app on an arm64 macOS runner. The workflow produces a drag-to-Applications DMG and a ZIP containing the same ad hoc signed app. Neither is notarized, and a successful workflow does not verify screen or audio recording.
 
 For distribution outside the App Store, set `FREETAPE_CODESIGN_IDENTITY` to your Developer ID Application identity when packaging. The script enables hardened runtime for that build and signs the native libraries before the app. The app carries .NET JIT and microphone entitlements. **Notarize the finished bundle and staple the ticket** before distributing it. Keep the bundle identifier/signing identity stable for macOS privacy permissions; changing the build's identity can require granting them again. No distribution or notarization is done by this script.
 

@@ -37,8 +37,24 @@ jobs:
           ditto -x -k "$zip" "$extracted"
           test -x "$extracted/FreeTape.app/Contents/MacOS/FreeTape"
           codesign --verify --deep --strict "$extracted/FreeTape.app"
+      - name: Create and verify the drag-to-Applications disk image
+        run: |
+          stage=$(mktemp -d)
+          mount=$(mktemp -d)
+          dmg=artifacts/FreeTape-osx-arm64-preview.dmg
+          ditto artifacts/FreeTape-osx-arm64/FreeTape.app "$stage/FreeTape.app"
+          ln -s /Applications "$stage/Applications"
+          hdiutil create -srcfolder "$stage" -volname FreeTape -format UDZO "$dmg"
+          hdiutil verify "$dmg"
+          hdiutil attach -readonly -nobrowse -mountpoint "$mount" "$dmg"
+          trap 'hdiutil detach "$mount"' EXIT
+          test "$(readlink "$mount/Applications")" = /Applications
+          test -x "$mount/FreeTape.app/Contents/MacOS/FreeTape"
+          codesign --verify --deep --strict "$mount/FreeTape.app"
       - uses: actions/upload-artifact@v7
         with:
           name: FreeTape-osx-arm64-preview
-          path: artifacts/FreeTape-osx-arm64-preview.zip
+          path: |
+            artifacts/FreeTape-osx-arm64-preview.dmg
+            artifacts/FreeTape-osx-arm64-preview.zip
           if-no-files-found: error

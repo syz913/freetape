@@ -1,0 +1,57 @@
+name: Build Windows packages
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/windows-build.yml'
+      - 'scripts/FreeTape.iss'
+      - 'scripts/package-windows.ps1'
+      - 'src/FreeTape/**'
+      - 'src/FreeTape.Core/**'
+      - 'src/FreeTape.Windows/**'
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      - name: Package FreeTape
+        run: ./scripts/package-windows.ps1 -Version 0.1.1
+      - name: Verify installer, portable package and uninstall
+        run: |
+          $install = Join-Path $env:RUNNER_TEMP 'FreeTape installer smoke'
+          $portable = Join-Path $env:RUNNER_TEMP 'FreeTape portable smoke'
+          $zip = 'artifacts/FreeTape-win-x64.zip'
+          $setup = (Resolve-Path 'artifacts/FreeTape-win-x64-Setup.exe').Path
+          $result = Start-Process -FilePath $setup -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$install`"" -PassThru -Wait
+          if ($result.ExitCode -ne 0) { throw "Installer exited with $($result.ExitCode)" }
+          Expand-Archive -LiteralPath $zip -DestinationPath $portable
+          $files = Get-ChildItem -LiteralPath $portable -Recurse -File
+          if (-not (Test-Path -LiteralPath (Join-Path $portable 'FreeTape.exe'))) { throw 'FreeTape.exe is missing' }
+          foreach ($file in $files) {
+              $relative = [IO.Path]::GetRelativePath($portable, $file.FullName)
+              if ((Get-FileHash -LiteralPath $file.FullName).Hash -ne (Get-FileHash -LiteralPath (Join-Path $install $relative)).Hash) {
+                  throw "Installer and ZIP differ: $relative"
+              }
+          }
+          $uninstaller = Get-ChildItem -LiteralPath $install -Filter 'unins*.exe' | Select-Object -First 1
+          if (-not $uninstaller) { throw 'Uninstaller is missing' }
+          $result = Start-Process -FilePath $uninstaller.FullName -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -PassThru -Wait
+          if ($result.ExitCode -ne 0 -or (Test-Path -LiteralPath (Join-Path $install 'FreeTape.exe'))) { throw 'Uninstall did not remove FreeTape' }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: FreeTape-win-x64-packages
+          path: |
+            artifacts/FreeTape-win-x64-Setup.exe
+            artifacts/FreeTape-win-x64.zip
+          if-no-files-found: error
