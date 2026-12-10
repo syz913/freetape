@@ -28,8 +28,8 @@ jobs:
         run: |
           bash scripts/package-macos.sh
           app=artifacts/FreeTape-osx-arm64/FreeTape.app
-          lipo -verify_arch arm64 "$app/Contents/MacOS/FreeTape"
-          lipo -verify_arch arm64 "$app/Contents/MacOS/libFreeTapeCapture.dylib"
+          lipo "$app/Contents/MacOS/FreeTape" -verify_arch arm64
+          lipo "$app/Contents/MacOS/libFreeTapeCapture.dylib" -verify_arch arm64
           codesign --verify --deep --strict "$app"
           zip=artifacts/FreeTape-osx-arm64-preview.zip
           ditto -c -k --sequesterRsrc --keepParent "$app" "$zip"
