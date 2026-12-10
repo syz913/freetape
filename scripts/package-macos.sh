@@ -32,8 +32,11 @@ for size in 16 32 128 256 512; do
 done
 iconutil -c icns -o "$contents/Resources/FreeTape.icns" "$stage/FreeTape.iconset"
 
+# Embed managed assemblies in the apphost: codesign treats loose .dll files in
+# Contents/MacOS as unsigned nested code. Keep native dylibs separate and signed.
 dotnet publish "$root/src/FreeTape/FreeTape.csproj" -c Release -r osx-arm64 --self-contained true \
-    -p:EnableWindowsCapture=false -p:EnableMacOSCapture=true -o "$contents/MacOS"
+    -p:EnableWindowsCapture=false -p:EnableMacOSCapture=true \
+    -p:PublishSingleFile=true -p:DebugType=None -o "$contents/MacOS"
 # FreeTape does not collect runtime crash dumps. Do not ship the separately signed helper.
 rm -f -- "$contents/MacOS/createdump"
 xcrun --sdk macosx clang -arch arm64 -mmacosx-version-min=15.0 -dynamiclib -fobjc-arc \
