@@ -8,10 +8,14 @@ namespace FreeTape.Windows;
 public sealed class WindowsCaptureBackend : ICaptureBackend
 {
     public IReadOnlyList<DisplayTarget> GetDisplays() => CaptureTargets.Displays();
-    public IReadOnlyList<WindowTarget> GetWindows() => CaptureTargets.Windows();
+    public Task<IReadOnlyList<WindowTarget>> GetWindowsAsync() => Task.FromResult(CaptureTargets.Windows());
     public IReadOnlyList<ApplicationTarget> GetApplications(IReadOnlyList<WindowTarget> windows) => CaptureTargets.Applications(windows);
     public IReadOnlyList<AudioDevice> GetAudioDevices(AudioDirection direction) => AudioInput.Devices(Flow(direction));
-    public IAudioInput OpenAudioDevice(AudioDirection direction, AudioDevice device) => AudioInput.OpenDevice(Flow(direction), device);
+    public Task<IAudioInput> OpenAudioDeviceAsync(AudioDirection direction, AudioDevice device, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.FromResult<IAudioInput>(AudioInput.OpenDevice(Flow(direction), device));
+    }
     public async Task<IAudioInput> OpenApplicationAudioAsync(ApplicationTarget application, CancellationToken cancellationToken) =>
         await AudioInput.OpenProcessAsync(application.ProcessId, application.Name, cancellationToken).ConfigureAwait(false);
     public IRecordingSession Record(RecordingRequest request) => new WindowsRecording(request);

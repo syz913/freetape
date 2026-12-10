@@ -22,6 +22,10 @@ public sealed class App : Application
             if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000))
                 backend = new Windows.WindowsCaptureBackend();
 #endif
+#if MACOS_CAPTURE
+            if (MacOS.MacCaptureBackend.IsAvailable)
+                backend = new MacOS.MacCaptureBackend();
+#endif
             desktop.ShutdownMode = ShutdownMode.OnMainWindowClose;
             desktop.MainWindow = new MainWindow(settings, backend);
         }

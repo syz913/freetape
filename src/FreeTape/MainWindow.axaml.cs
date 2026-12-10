@@ -39,8 +39,10 @@ public partial class MainWindow : Window
     private string? interruptionMessage;
     private string? noticeTarget;
     private bool initialized;
+    private bool closed;
     private bool updating = true;
     private bool updatingModes;
+    private bool refreshingTargets;
     private bool recordingTrial;
     private bool preparing;
     private bool trialDialogOpen;
@@ -96,7 +98,7 @@ public partial class MainWindow : Window
         setup.OpenFolderButton.Click += OpenSaveDirectory;
     }
 
-    private void OnOpened(object? sender, EventArgs args)
+    private async void OnOpened(object? sender, EventArgs args)
     {
         if (initialized) return;
         initialized = true;
@@ -104,7 +106,9 @@ public partial class MainWindow : Window
         if (backend is null)
         {
             updating = false;
-            SetNotice(L.Text("Recording in this build requires Windows 11 x64."));
+            SetNotice(L.Text(OperatingSystem.IsMacOS()
+                ? "macOS recording requires Apple Silicon, macOS 15 or later, and a packaged FreeTape.app."
+                : "Recording in this build requires Windows 11 x64."));
             UpdateControls();
             return;
         }
@@ -130,8 +134,6 @@ public partial class MainWindow : Window
                     preferences.Region = null;
                 preferences.DisplayName = selected.DeviceName;
             }
-            ReloadWindows();
-            ReloadApplications();
             LoadAudioDevices(setup.PlaybackDevices, AudioDirection.Playback, preferences.PlaybackId);
             LoadAudioDevices(setup.MicrophoneDevices, AudioDirection.Microphone, preferences.MicrophoneId);
         }
@@ -139,6 +141,10 @@ public partial class MainWindow : Window
         {
             SetNotice(L.Format("Could not load some devices. {0}", error.Message));
         }
+        var windows = await ReadWindowsAsync();
+        if (closed) return;
+        ApplyWindows(windows);
+        ReloadApplications(windows);
         setup.AudioModes.SelectedIndex = (int)preferences.AudioMode;
         setup.MicrophoneToggle.IsChecked = preferences.MicrophoneEnabled;
         updating = false;
@@ -186,24 +192,37 @@ public partial class MainWindow : Window
         return item;
     }
 
-    private void ReloadWindows()
+    private async Task<IReadOnlyList<WindowTarget>> ReadWindowsAsync()
+    {
+        try { return await backend!.GetWindowsAsync(); }
+        catch (Exception error)
+        {
+            if (!closed) SetNotice(L.Format("Could not read the window list. {0}", error.Message));
+            return [];
+        }
+    }
+
+    private void ApplyWindows(IReadOnlyList<WindowTarget> windows)
     {
         var old = setup.Windows.SelectedItem as WindowTarget;
-        var windows = backend!.GetWindows();
         setup.Windows.ItemsSource = windows;
         setup.Windows.SelectedItem = (old is null ? null : windows.FirstOrDefault(item => item.Handle == old.Handle && item.ProcessId == old.ProcessId))
             ?? windows.FirstOrDefault(item => item.ProcessName == preferences.WindowProcess && item.Title == preferences.WindowTitle);
     }
 
-    private void ReloadApplications()
+    private void ReloadApplications(IReadOnlyList<WindowTarget> windows)
     {
-        var old = setup.Applications.SelectedItem as ApplicationTarget;
-        var targets = backend!.GetApplications(backend.GetWindows());
-        setup.Applications.ItemsSource = targets;
-        var match = targets.Where(item => item.ProcessName == preferences.ApplicationName).ToArray();
-        setup.Applications.SelectedItem = (old is null ? null : targets.FirstOrDefault(item => item.ProcessId == old.ProcessId && item.ProcessName == old.ProcessName))
-            ?? match.FirstOrDefault(item => item.WindowTitle == preferences.ApplicationWindowTitle)
-            ?? (match.Length == 1 ? match[0] : null);
+        try
+        {
+            var old = setup.Applications.SelectedItem as ApplicationTarget;
+            var targets = backend!.GetApplications(windows);
+            setup.Applications.ItemsSource = targets;
+            var match = targets.Where(item => item.ProcessName == preferences.ApplicationName).ToArray();
+            setup.Applications.SelectedItem = (old is null ? null : targets.FirstOrDefault(item => item.ProcessId == old.ProcessId && item.ProcessName == old.ProcessName))
+                ?? match.FirstOrDefault(item => item.WindowTitle == preferences.ApplicationWindowTitle)
+                ?? (match.Length == 1 ? match[0] : null);
+        }
+        catch (Exception error) { SetNotice(L.Format("Could not read the app list. {0}", error.Message)); }
     }
 
     private void LoadAudioDevices(ComboBox control, AudioDirection direction, string? selected)
@@ -245,24 +264,34 @@ public partial class MainWindow : Window
         UpdateControls();
     }
 
-    private void RefreshWindows(object? sender, EventArgs args)
-    {
-        if (updating || backend is null) return;
-        updating = true;
-        try { ReloadWindows(); }
-        finally { updating = false; }
-        UpdateControls();
-    }
+    private async void RefreshWindows(object? sender, EventArgs args) => await RefreshTargetsAsync(applications: false);
+    private async void RefreshApplications(object? sender, EventArgs args) => await RefreshTargetsAsync(applications: true);
 
-    private void RefreshApplications(object? sender, EventArgs args)
+    private async Task RefreshTargetsAsync(bool applications)
     {
-        if (updating || backend is null) return;
-        var pid = (setup.Applications.SelectedItem as ApplicationTarget)?.ProcessId;
-        updating = true;
-        try { ReloadApplications(); }
-        finally { updating = false; }
-        if (pid != (setup.Applications.SelectedItem as ApplicationTarget)?.ProcessId || systemInput?.IsAvailable() != true)
-            RefreshAudio();
+        if (updating || refreshingTargets || preparing || backend is null) return;
+        refreshingTargets = true;
+        UpdateControls();
+        try
+        {
+            var windows = await ReadWindowsAsync();
+            if (closed) return;
+            var pid = (setup.Applications.SelectedItem as ApplicationTarget)?.ProcessId;
+            updating = true;
+            try
+            {
+                if (applications) ReloadApplications(windows);
+                else ApplyWindows(windows);
+            }
+            finally { updating = false; }
+            if (applications && (pid != (setup.Applications.SelectedItem as ApplicationTarget)?.ProcessId || systemInput?.IsAvailable() != true))
+                RefreshAudio();
+        }
+        finally
+        {
+            refreshingTargets = false;
+            if (!closed) UpdateControls();
+        }
     }
 
     private void RefreshPlaybackDevices(object? sender, EventArgs args) =>
@@ -292,7 +321,7 @@ public partial class MainWindow : Window
             return;
         }
         HideSetup();
-        var picker = new RegionPicker(display, screen.Scaling, RegionFor(display), trial);
+        var picker = new RegionPicker(display, screen.Bounds, CaptureScale(display, screen), RegionFor(display), trial);
         regionPicker = picker;
         RegionSelection? selected;
         try { selected = await picker.PickAsync(); }
@@ -314,7 +343,13 @@ public partial class MainWindow : Window
     }
 
     private Screen? ScreenFor(DisplayTarget display) =>
-        Screens.All.FirstOrDefault(screen => screen.Bounds.X == display.X && screen.Bounds.Y == display.Y);
+        OperatingSystem.IsMacOS() && uint.TryParse(display.DeviceName, out var displayId)
+            ? Screens.All.FirstOrDefault(screen => screen.TryGetPlatformHandle()?.Handle == (nint)displayId)
+            : Screens.All.FirstOrDefault(screen => screen.Bounds.X == display.X && screen.Bounds.Y == display.Y);
+
+    // Avalonia's macOS Screen.Bounds use Cocoa points, while capture regions use backing pixels.
+    private static double CaptureScale(DisplayTarget display, Screen screen) => OperatingSystem.IsMacOS() && screen.Bounds.Width > 0
+        ? (double)display.Width / screen.Bounds.Width : screen.Scaling;
 
     private void AudioModeChanged(object? sender, SelectionChangedEventArgs args)
     {
@@ -379,7 +414,7 @@ public partial class MainWindow : Window
         try
         {
             if (preferences.AudioMode == SystemAudioMode.All && setup.PlaybackDevices.SelectedItem is AudioDevice playback)
-                system = backend.OpenAudioDevice(AudioDirection.Playback, playback);
+                system = await backend.OpenAudioDeviceAsync(AudioDirection.Playback, playback, cancellationToken);
             else if (preferences.AudioMode == SystemAudioMode.Application && setup.Applications.SelectedItem is ApplicationTarget target)
                 system = await backend.OpenApplicationAudioAsync(target, cancellationToken);
             else if (preferences.AudioMode != SystemAudioMode.Off)
@@ -387,10 +422,11 @@ public partial class MainWindow : Window
 
             cancellationToken.ThrowIfCancellationRequested();
             if (preferences.MicrophoneEnabled && setup.MicrophoneDevices.SelectedItem is AudioDevice microphoneDevice)
-                microphone = backend.OpenAudioDevice(AudioDirection.Microphone, microphoneDevice);
+                microphone = await backend.OpenAudioDeviceAsync(AudioDirection.Microphone, microphoneDevice, cancellationToken);
             else if (preferences.MicrophoneEnabled)
                 audioProblem = L.Text("Choose an available microphone.");
 
+            cancellationToken.ThrowIfCancellationRequested();
             systemInput = system;
             micInput = microphone;
             system = microphone = null;
@@ -435,8 +471,9 @@ public partial class MainWindow : Window
 
     private void UpdateSavePath()
     {
-        var defaultFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "FreeTape");
-        var path = preferences.SaveDirectory == defaultFolder ? Path.Combine(L.Text("Videos"), "FreeTape") : preferences.SaveDirectory;
+        var path = preferences.SaveDirectory == Preferences.DefaultSaveDirectory
+            ? (OperatingSystem.IsMacOS() ? "~/Movies/FreeTape" : Path.Combine(L.Text("Videos"), "FreeTape"))
+            : preferences.SaveDirectory;
         ReadyPath.Text = L.Format("Save to: {0}", path);
         ToolTip.SetTip(ReadyPath, preferences.SaveDirectory);
         setup.SavePath.Text = setupTrial == true ? TrialDirectory : preferences.SaveDirectory;
@@ -500,7 +537,7 @@ public partial class MainWindow : Window
 
     private void EnterSetup(bool trial)
     {
-        if (backend is null || preparing || trialDialogOpen || setupTrial is not null) return;
+        if (backend is null || updating || preparing || trialDialogOpen || setupTrial is not null) return;
         setupScreen = Screens.ScreenFromWindow(this) ?? Screens.Primary;
         setupTrial = trial;
         ClearNotice();
@@ -595,7 +632,7 @@ public partial class MainWindow : Window
 
     private async Task BeginRecordingAsync(bool trial)
     {
-        if (backend is null || session is not null || preparing || trialDialogOpen) return;
+        if (backend is null || session is not null || updating || refreshingTargets || preparing || trialDialogOpen) return;
         preparing = true;
         recordingTrial = trial;
         stopRequested = false;
@@ -611,8 +648,14 @@ public partial class MainWindow : Window
             var display = source.Display;
             var screen = source.Mode != CaptureMode.Window && display is not null ? ScreenFor(display) : setupScreen;
             var bar = new RecordingControlsWindow();
-            PixelRect? area = display is not null && source.Region is { } region
-                ? new PixelRect(display.X + region.X, display.Y + region.Y, region.Width & ~1, region.Height & ~1) : null;
+            PixelRect? area = null;
+            if (display is not null && screen is not null && source.Region is { } region)
+            {
+                var scale = OperatingSystem.IsMacOS() ? CaptureScale(display, screen) : 1;
+                area = new PixelRect(screen.Bounds.X + (int)Math.Floor(region.X / scale),
+                    screen.Bounds.Y + (int)Math.Floor(region.Y / scale),
+                    (int)Math.Ceiling((region.Width & ~1) / scale), (int)Math.Ceiling((region.Height & ~1) / scale));
+            }
             if (UpdateCaptureOutline()) bar.ShowCaptureHint();
             controls = bar;
             bar.PauseRequested += TogglePause;
@@ -772,10 +815,11 @@ public partial class MainWindow : Window
         setup.PlaybackDevices.IsVisible = preferences.AudioMode == SystemAudioMode.All;
         setup.Applications.IsVisible = preferences.AudioMode == SystemAudioMode.Application;
         setup.MicrophoneDevices.IsVisible = preferences.MicrophoneEnabled;
-        TrialButton.IsEnabled = RecordButton.IsEnabled = backend is not null;
+        TrialButton.IsEnabled = RecordButton.IsEnabled = backend is not null && !updating;
         setup.ConfirmButton.Content = setupTrial == true ? L.Text("Start test") : L.Text("Record");
-        setup.ConfirmButton.IsEnabled = preferences.CaptureMode == CaptureMode.Window
-            ? setup.Windows.SelectedItem is WindowTarget : setup.Displays.SelectedItem is DisplayTarget;
+        setup.ConfirmButton.IsEnabled = !refreshingTargets && (preferences.CaptureMode == CaptureMode.Window
+            ? setup.Windows.SelectedItem is WindowTarget : setup.Displays.SelectedItem is DisplayTarget);
+        setup.RegionButton.IsEnabled = !refreshingTargets;
         var picture = preferences.CaptureMode switch
         {
             CaptureMode.Window => (setup.Windows.SelectedItem as WindowTarget)?.Title ?? L.Text("No window selected"),
@@ -925,6 +969,7 @@ public partial class MainWindow : Window
 
     private void OnClosed(object? sender, EventArgs args)
     {
+        closed = true;
         timer.Stop();
         setupTrial = null;
         regionPicker?.Close();

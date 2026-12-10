@@ -2,21 +2,23 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0</TargetFramework>
-    <EnableWindowsCapture Condition="'$(EnableWindowsCapture)' == ''">$([MSBuild]::IsOSPlatform('Windows'))</EnableWindowsCapture>
+    <EnableWindowsCapture Condition="'$(EnableWindowsCapture)' == '' And ('$(RuntimeIdentifier)' == 'win-x64' Or ('$(RuntimeIdentifier)' == '' And $([MSBuild]::IsOSPlatform('Windows'))))">true</EnableWindowsCapture>
     <PlatformTarget Condition="'$(EnableWindowsCapture)' == 'true'">x64</PlatformTarget>
     <ApplicationManifest Condition="'$(EnableWindowsCapture)' == 'true'">app.manifest</ApplicationManifest>
     <DefineConstants Condition="'$(EnableWindowsCapture)' == 'true'">$(DefineConstants);WINDOWS_CAPTURE</DefineConstants>
+    <DefineConstants Condition="'$(EnableMacOSCapture)' == 'true'">$(DefineConstants);MACOS_CAPTURE</DefineConstants>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyTitle>FreeTape</AssemblyTitle>
     <ApplicationIcon>Assets/FreeTape.ico</ApplicationIcon>
-    <Description>A simple, open-source screen recorder for Windows.</Description>
+    <Description>A simple, open-source desktop screen recorder.</Description>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia.Desktop" Version="12.2.1" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.1" />
     <ProjectReference Include="../FreeTape.Core/FreeTape.Core.csproj" />
     <ProjectReference Condition="'$(EnableWindowsCapture)' == 'true'" Include="../FreeTape.Windows/FreeTape.Windows.csproj" />
+    <ProjectReference Condition="'$(EnableMacOSCapture)' == 'true'" Include="../FreeTape.MacOS/FreeTape.MacOS.csproj" />
     <AvaloniaResource Include="Assets/**" />
   </ItemGroup>
 </Project>

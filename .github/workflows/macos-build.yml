@@ -1,0 +1,44 @@
+name: Build macOS preview
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/macos-build.yml'
+      - 'scripts/package-macos.sh'
+      - 'src/FreeTape/**'
+      - 'src/FreeTape.Core/**'
+      - 'src/FreeTape.MacOS/**'
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build and validate the ad hoc signed app
+        run: |
+          bash scripts/package-macos.sh
+          app=artifacts/FreeTape-osx-arm64/FreeTape.app
+          lipo -verify_arch arm64 "$app/Contents/MacOS/FreeTape"
+          lipo -verify_arch arm64 "$app/Contents/MacOS/libFreeTapeCapture.dylib"
+          codesign --verify --deep --strict "$app"
+          zip=artifacts/FreeTape-osx-arm64-preview.zip
+          ditto -c -k --sequesterRsrc --keepParent "$app" "$zip"
+          extracted="$(mktemp -d)"
+          ditto -x -k "$zip" "$extracted"
+          test -x "$extracted/FreeTape.app/Contents/MacOS/FreeTape"
+          codesign --verify --deep --strict "$extracted/FreeTape.app"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: FreeTape-osx-arm64-preview
+          path: artifacts/FreeTape-osx-arm64-preview.zip
+          if-no-files-found: error

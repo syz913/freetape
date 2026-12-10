@@ -122,10 +122,10 @@ public interface IWindowSelectionOutline : IDisposable
 public interface ICaptureBackend
 {
     IReadOnlyList<DisplayTarget> GetDisplays();
-    IReadOnlyList<WindowTarget> GetWindows();
+    Task<IReadOnlyList<WindowTarget>> GetWindowsAsync();
     IReadOnlyList<ApplicationTarget> GetApplications(IReadOnlyList<WindowTarget> windows);
     IReadOnlyList<AudioDevice> GetAudioDevices(AudioDirection direction);
-    IAudioInput OpenAudioDevice(AudioDirection direction, AudioDevice device);
+    Task<IAudioInput> OpenAudioDeviceAsync(AudioDirection direction, AudioDevice device, CancellationToken cancellationToken);
     Task<IAudioInput> OpenApplicationAudioAsync(ApplicationTarget application, CancellationToken cancellationToken);
     IRecordingSession Record(RecordingRequest request);
     IRecordingShortcuts RegisterShortcuts(nint window, Action pauseOrResume, Action stop);

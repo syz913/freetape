@@ -28,6 +28,7 @@ internal sealed class RegionPicker : Window
     ];
     private readonly Border[] grips = new Border[GripDirections.Length];
     private readonly DisplayTarget display;
+    private readonly PixelRect screenBounds;
     private double scale;
     private readonly Canvas canvas = new() { Background = new SolidColorBrush(Color.FromArgb(1, 0, 0, 0)) };
     private readonly Canvas overlay = new();
@@ -50,9 +51,10 @@ internal sealed class RegionPicker : Window
     private Drag? currentCursor;
     private RegionSelection? selection;
 
-    public RegionPicker(DisplayTarget display, double scale, CaptureRegion? previous, bool trial)
+    public RegionPicker(DisplayTarget display, PixelRect screenBounds, double scale, CaptureRegion? previous, bool trial)
     {
         this.display = display;
+        this.screenBounds = screenBounds;
         this.scale = scale;
         WindowStartupLocation = WindowStartupLocation.Manual;
         Topmost = true;
@@ -169,8 +171,8 @@ internal sealed class RegionPicker : Window
         Opened += (_, _) => FitToDisplay();
         ScalingChanged += (_, _) =>
         {
-            // A per-monitor DPI notification can arrive during the native resize.
-            if (fitPending) return;
+            // The macOS selection stays tied to the target display's backing scale.
+            if (!OperatingSystem.IsWindows() || fitPending) return;
             fitPending = true;
             Dispatcher.UIThread.Post(() =>
             {
@@ -184,20 +186,27 @@ internal sealed class RegionPicker : Window
     {
         var result = new TaskCompletionSource<RegionSelection?>(TaskCreationOptions.RunContinuationsAsynchronously);
         Closed += (_, _) => result.TrySetResult(selection);
-        // Move a small HWND fully onto the requested monitor before sizing it.
-        // A full-screen-sized window can overlap another monitor during the move,
-        // causing Windows to keep that monitor's DPI for the new selection window.
-        Width = Height = 1;
-        Position = new PixelPoint(display.X + display.Width / 2, display.Y + display.Height / 2);
-        ResizeForCurrentScale();
+        // Start on the target monitor before resizing, so Windows picks its DPI.
+        if (OperatingSystem.IsWindows())
+        {
+            Width = Height = 1;
+            Position = new PixelPoint(screenBounds.X + screenBounds.Width / 2, screenBounds.Y + screenBounds.Height / 2);
+            ResizeForCurrentScale();
+        }
+        else
+        {
+            Position = screenBounds.Position;
+            Width = display.Width / scale;
+            Height = display.Height / scale;
+        }
         Show();
         return result.Task;
     }
 
     private void FitToDisplay()
     {
-        ResizeForCurrentScale();
-        Position = new PixelPoint(display.X, display.Y);
+        if (OperatingSystem.IsWindows()) ResizeForCurrentScale();
+        Position = screenBounds.Position;
         Draw();
     }
 

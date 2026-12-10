@@ -23,8 +23,8 @@
 
 | Platform | Status |
 | --- | --- |
-| Windows 11 x64 | Recording backend available |
-| macOS | Apple Silicon recording backend in development. No downloadable build yet. |
+| Windows 11 x64 | [Download the Windows release](https://github.com/syz913/freetape/releases/latest) |
+| macOS 15+ (Apple Silicon) | [Recording preview for testing on a Mac](docs/macos.md). No public macOS release yet. |
 | Linux | Shared Avalonia interface available to build. Recording backend pending. |
 
 ## Get started

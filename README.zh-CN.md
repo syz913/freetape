@@ -23,8 +23,8 @@
 
 | 平台 | 当前状态 |
 | --- | --- |
-| Windows 11 x64 | 录制功能 |
-| macOS | Apple Silicon 录制后端开发中，暂无可下载版本。 |
+| Windows 11 x64 | [下载 Windows 正式版](https://github.com/syz913/freetape/releases/latest) |
+| macOS 15+（Apple Silicon） | [录制预览版构建与验证说明](docs/macos.md)。尚无公开发布包。 |
 | Linux | 已拆分可复用的 Avalonia 界面，尚无录制后端 |
 
 ## 开始使用

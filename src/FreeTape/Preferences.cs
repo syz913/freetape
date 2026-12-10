@@ -29,7 +29,11 @@ internal sealed class Preferences
     public string? ApplicationWindowTitle { get; set; }
     public bool MicrophoneEnabled { get; set; }
     public string? MicrophoneId { get; set; }
-    public string SaveDirectory { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "FreeTape");
+    internal static string DefaultSaveDirectory => OperatingSystem.IsMacOS()
+        ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Movies", "FreeTape")
+        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "FreeTape");
+
+    public string SaveDirectory { get; set; } = DefaultSaveDirectory;
     public Appearance Appearance { get; set; }
     public UiLanguage Language { get; set; } = UiLanguage.English;
     public ShortcutBindings Shortcuts { get; set; } = new();
