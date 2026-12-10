@@ -3,7 +3,7 @@
   <h1>FreeTape</h1>
   <p><strong>Choose the picture. Choose the sound. Press Record.</strong></p>
   <p>A minimal desktop screen recorder with region capture and per-app audio.</p>
-  <p>English · <a href="README.zh-CN.md">简体中文</a> · <a href="#get-started">Get started</a></p>
+  <p>English · <a href="README.zh-CN.md">简体中文</a> · <a href="#download-and-install">Download</a> · <a href="#make-your-first-recording">Get started</a></p>
 </div>
 
 <p align="center">
@@ -16,34 +16,31 @@
 - **Capture the part you need.** Choose a display, a window, or a region you draw on screen.
 - **Record a call through headphones.** Capture playback from one app or the whole output device. Turn your mic on separately and check both levels before recording.
 - **Check a five-second sample.** Review the picture and sound, then use the same settings for the full recording.
-- **Keep the controls in reach.** The main window hides while you record. A small, draggable control bar shows elapsed time and offers pause, resume, and stop. The tray and global shortcuts still work. If an audio source drops, the bar alerts you and video keeps recording.
+- **Keep the controls in reach.** The main window hides while you record. A small, draggable control bar shows elapsed time and offers pause, resume, and stop. Use the floating controls, the tray on Windows, or the menu bar on macOS. Global shortcuts are available on Windows. If an audio source drops, the bar alerts you and video keeps recording.
 - **Get a local MP4.** FreeTape remembers your settings and offers light, dark, and system appearance modes.
 
-## Platform support
+## Download and install
 
-| Platform | Status |
-| --- | --- |
-| Windows 11 x64 | [Download the Windows release](https://github.com/syz913/freetape/releases/latest) |
-| macOS 15+ (Apple Silicon) | [Recording preview for testing on a Mac](docs/macos.md). No public macOS release yet. |
-| Linux | Shared Avalonia interface available to build. Recording backend pending. |
+| Platform | Install | Portable |
+| --- | --- | --- |
+| Windows 11 x64 | [Setup EXE](https://github.com/syz913/freetape/releases/download/v0.1.1-preview.1/FreeTape-win-x64-Setup.exe) | [ZIP](https://github.com/syz913/freetape/releases/download/v0.1.1-preview.1/FreeTape-win-x64.zip) |
+| macOS 15+ · Apple Silicon only | [DMG preview](https://github.com/syz913/freetape/releases/download/v0.1.1-preview.1/FreeTape-osx-arm64-preview.dmg) | [ZIP preview](https://github.com/syz913/freetape/releases/download/v0.1.1-preview.1/FreeTape-osx-arm64-preview.zip) |
 
-## Get started
+These downloads are from [v0.1.1 Preview 1](https://github.com/syz913/freetape/releases/tag/v0.1.1-preview.1). The [stable Windows release](https://github.com/syz913/freetape/releases/latest) is still available. Intel Mac and Linux recording builds are not available.
 
-On Windows 11, install the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) and the [x64 Visual C++ Redistributable](https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist). Windows 11 N also needs the [Media Feature Pack](https://support.microsoft.com/windows/media-feature-pack-for-windows-n-8622b390-4ce6-43c9-9b42-549e5328e407). Run from the project directory:
+**Windows:** Run the Setup EXE, then open **FreeTape** from Start. For the ZIP, extract the whole archive and run `FreeTape.exe` from the extracted folder. Both include .NET; you do not need the SDK. Install the [x64 Visual C++ Redistributable](https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist) if needed. Windows 11 N also needs the [Media Feature Pack](https://support.microsoft.com/windows/media-feature-pack-for-windows-n-8622b390-4ce6-43c9-9b42-549e5328e407). The Setup EXE is unsigned; SmartScreen may warn.
 
-```powershell
-dotnet run --project src/FreeTape/FreeTape.csproj
-```
+**macOS preview:** Open the DMG and drag **FreeTape.app** into **Applications**, or extract the ZIP and move the app there. In **System Settings → Privacy & Security → Screen & System Audio Recording**, allow FreeTape when prompted, then reopen it. Allow **Microphone** separately if you enable it. This preview is not Apple-notarized, so Gatekeeper may block it. The package passed native build and signature checks, but recording still needs end-to-end testing on a Mac. See the [macOS preview notes](docs/macos.md).
 
-1. Click **Record** or **Test 5 s**. The floating setup bar opens and a blue outline shows what will be captured. Open **Picture** to switch displays, windows, or regions; the outline follows your selection. In region mode you can start with the default or previous area, or click **Adjust region** to move the frame, resize its edges or corners, or draw a new one.
-2. Click **System audio**, **Microphone**, or **Save to** to change those options. Browser audio is captured at the application level, so other tabs in that browser may be included.
-3. Start recording. The main window hides and the floating controls stay on screen. The blue outline stays on screen but isn’t saved in the video. Screen and region capture use Desktop Duplication without a Windows yellow border; window capture may still show the Windows indicator. Drag the control bar by its left end and use **Stop** to save. MP4s go to the selected folder (by default `Videos\FreeTape`), with test clips in its `Trials` subfolder (`试录` when using Chinese).
+## Make your first recording
 
-The main window can still be resized or switched to full screen with `F11`. The back arrow on the setup bar returns to it.
+1. Click **Record** or **Test 5 s**, then open **Picture** in the floating setup bar. Choose a display, window, or region. **Adjust region** lets you move, resize, or redraw the crop. On Windows, a blue outline follows the selected source and stays out of the saved video. The macOS preview only shows the outline in the region editor.
+2. Open **System audio** and choose **Off**, **All audio**, or **One app**. Pick your meeting app or browser if you only want its playback. Other tabs in the same browser may be included. Turn **Microphone** on separately to include your voice, and check both audio meters.
+3. Start recording and use the floating bar to pause, resume, or stop. A five-second test ends automatically and offers playback. Use **Save to** to pick a folder; the default is `Videos\FreeTape` on Windows and `~/Movies/FreeTape` on macOS. Test clips go in `Trials` (`试录` when using Chinese).
 
-FreeTape uses English by default. Switch to Simplified Chinese or follow the system language in **Settings**; the interface updates immediately. You can also change, clear, or restore the global shortcuts there.
+FreeTape defaults to English. Open **Settings → Language** to switch to Simplified Chinese or follow your system language.
 
-| Action | Default global shortcut |
+| Action | Default Windows global shortcut |
 | --- | --- |
 | Open recording setup | `Ctrl` + `Shift` + `F8` |
 | Pause or resume | `Ctrl` + `Shift` + `F9` |
@@ -52,17 +49,20 @@ FreeTape uses English by default. Switch to Simplified Chinese or follow the sys
 <details>
 <summary>Publish a build and explore the source</summary>
 
+Install the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) and [Inno Setup 6](https://jrsoftware.org/isinfo.php) to build the Windows installer and ZIP from source. Run this from the repository root with an empty output location for the two packages:
+
 ```powershell
-dotnet publish src/FreeTape/FreeTape.csproj -c Release -r win-x64 --self-contained true -o artifacts/FreeTape-win-x64
+.\scripts\package-windows.ps1
 ```
 
-Keep the files in the published folder together and launch `FreeTape.exe` from that folder.
+For an Apple Silicon build, follow the [macOS build and verification guide](docs/macos.md).
 
 | Project | Responsibility |
 | --- | --- |
 | [`FreeTape`](src/FreeTape) | Avalonia UI, settings, trial playback, and tray controls |
 | [`FreeTape.Core`](src/FreeTape.Core) | Platform-independent capture contracts and models |
-| [`FreeTape.Windows`](src/FreeTape.Windows) | Windows Graphics Capture, WASAPI, Media Foundation, and global shortcuts |
+| [`FreeTape.Windows`](src/FreeTape.Windows) | Desktop Duplication, Windows Graphics Capture, WASAPI, Media Foundation, and global shortcuts |
+| [`FreeTape.MacOS`](src/FreeTape.MacOS) | ScreenCaptureKit, AVFoundation, and macOS app packaging |
 
 A new platform can implement [`ICaptureBackend`](src/FreeTape.Core/CaptureContracts.cs). Build the shared UI alone with `-p:EnableWindowsCapture=false`.
 
